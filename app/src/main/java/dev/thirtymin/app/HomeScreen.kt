@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,7 @@ fun HomeScreen(
     val date = now.toLocalDate()
     val stats = homeStats(rows, date)
     val days = rows.outcomeMap()
+    val frozen = rows.frozenDays()
     val is24h = DateFormat.is24HourFormat(LocalContext.current)
     val time = DateTimeFormatter.ofPattern(if (is24h) "H:mm" else "h:mm a")
     var picking by remember { mutableStateOf(false) }
@@ -98,7 +100,7 @@ fun HomeScreen(
                     modifier = Modifier.alignByBaseline()
                 )
             }
-            WeekStrip(days, date, onOpenHistory)
+            WeekStrip(days, frozen, date, onOpenHistory)
         }
 
         val todayRow = rows.firstOrNull { it.day == date.toEpochDay() }
@@ -121,7 +123,7 @@ fun HomeScreen(
                 pick
             )
 
-            today.canPick -> InfoCard(
+            today.exited && today.canPick -> InfoCard(
                 R.drawable.ic_alarm,
                 c.primary,
                 "Pick a new time for today",
@@ -129,11 +131,14 @@ fun HomeScreen(
                 pick
             )
 
+            // canPick here = setup day after the wake time: a block today only if picked.
             else -> InfoCard(
                 R.drawable.ic_wb_twilight,
                 c.primary,
                 "Tomorrow ${schedule.start.format(time)}",
-                "First unlock from ${schedule.start.format(time)} · ${schedule.minutes} min"
+                "First unlock from ${schedule.start.format(time)} · ${schedule.minutes} min" +
+                    if (today.canPick) ". Want one today? Tap Change." else "",
+                pick
             )
         }
 
@@ -166,14 +171,28 @@ fun HomeScreen(
 /**
  * Today, as stored by [SessionStore].
  * @param start today's start time (picked for today, or the daily one).
- * @param waiting today's block has not started yet.
+ * @param waiting today's block has not started yet and will start on its own.
  * @param canPick a new time for today may be picked (see [canPickToday]).
+ * @param exited today's block was ended with the emergency exit.
  */
-data class TodayState(val start: LocalTime, val waiting: Boolean, val canPick: Boolean)
+data class TodayState(
+    val start: LocalTime,
+    val waiting: Boolean,
+    val canPick: Boolean,
+    val exited: Boolean
+)
 
-/** Monday to Sunday of this week: green = done, ring = today, outline = still to come. */
+/**
+ * Monday to Sunday of this week: green = done, snowflake = frozen, ring = today,
+ * outline = still to come.
+ */
 @Composable
-private fun WeekStrip(days: Map<LocalDate, Outcome>, today: LocalDate, onClick: () -> Unit) {
+private fun WeekStrip(
+    days: Map<LocalDate, Outcome>,
+    frozen: Set<LocalDate>,
+    today: LocalDate,
+    onClick: () -> Unit
+) {
     val c = MaterialTheme.colorScheme
     val monday = today.minusDays(today.dayOfWeek.value - 1L)
     Row(
@@ -192,26 +211,44 @@ private fun WeekStrip(days: Map<LocalDate, Outcome>, today: LocalDate, onClick: 
                     style = MaterialTheme.typography.labelMedium,
                     color = c.onSurfaceVariant
                 )
-                Canvas(Modifier.padding(top = 6.dp).size(16.dp)) {
-                    val r = 6.dp.toPx()
-                    when {
-                        dayMark(date, days, today) == DayMark.DONE -> drawCircle(c.tertiary, r)
-
-                        date >= today -> drawCircle(
-                            c.outlineVariant,
-                            r,
-                            style = Stroke(1.5.dp.toPx())
+                val mark = dayMark(date, days, today, frozen)
+                Box(Modifier.padding(top = 6.dp).size(16.dp), contentAlignment = Alignment.Center) {
+                    DayDot(date, mark, today)
+                    if (mark == DayMark.FROZEN) {
+                        Icon(
+                            painterResource(R.drawable.ic_ac_unit),
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = Frost
                         )
-
-                        else -> drawCircle(c.surfaceContainerHigh, r) // past, not done
-                    }
-                    if (date ==
-                        today
-                    ) {
-                        drawCircle(c.primary, r + 2.dp.toPx(), style = Stroke(1.5.dp.toPx()))
                     }
                 }
             }
+        }
+    }
+}
+
+/** The week strip's 16 dp dot for one day (a frozen day draws only the today ring). */
+@Composable
+private fun DayDot(date: LocalDate, mark: DayMark, today: LocalDate) {
+    val c = MaterialTheme.colorScheme
+    Canvas(Modifier.size(16.dp)) {
+        val r = 6.dp.toPx()
+        when {
+            mark == DayMark.FROZEN -> Unit
+
+            mark == DayMark.DONE -> drawCircle(c.tertiary, r)
+
+            date >= today -> drawCircle(
+                c.outlineVariant,
+                r,
+                style = Stroke(1.5.dp.toPx())
+            )
+
+            else -> drawCircle(c.surfaceContainerHigh, r) // past, not done
+        }
+        if (date == today) {
+            drawCircle(c.primary, r + 2.dp.toPx(), style = Stroke(1.5.dp.toPx()))
         }
     }
 }

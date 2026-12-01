@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
                                 // past midnight shows yesterday as today until it redraws.
                                 tab == Tab.HISTORY -> HistoryScreen(
                                     rows.outcomeMap(),
+                                    rows.frozenDays(),
                                     LocalDate.now()
                                 )
 
@@ -266,11 +267,14 @@ class MainActivity : ComponentActivity() {
         // SharedPreferences reads are in memory: cheap.
         val today = remember(refresh) {
             val store = SessionStore(this)
-            val date = LocalDate.now()
+            val now = LocalDateTime.now()
+            val date = now.toLocalDate()
+            val start = store.startFor(date)
             TodayState(
-                store.startFor(date),
-                waiting = store.lastStart != date,
-                canPick = canPickToday(date, store.lastStart, store.quitDay, store.blockRunning())
+                start,
+                waiting = store.lastStart != date && !setupDaySkip(now, store.setupAt, start),
+                canPick = canPickToday(date, store.lastStart, store.quitDay, store.blockRunning()),
+                exited = store.quitDay == date
             )
         }
         HomeScreen(rows, LocalDateTime.now(), schedule, today, openHistory, ::pickToday) {

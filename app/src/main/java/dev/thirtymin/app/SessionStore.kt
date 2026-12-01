@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.edit
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
@@ -93,9 +94,22 @@ class SessionStore(context: Context) {
     /** Boot the daily alarm was last set in, or null if never set (first run). */
     val alarmSetBoot: Int? get() = prefs.getInt(KEY_ALARM_BOOT, -1).takeIf { it >= 0 }
 
+    /**
+     * The first time ever also stores [setupAt]. Users who had the alarm set
+     * before (an update) keep it null, so [setupDaySkip] never applies to them.
+     */
     fun markAlarmSet() {
+        if (alarmSetBoot == null) {
+            prefs.edit { putString(KEY_SETUP_AT, LocalDateTime.now().toString()) }
+        }
         if (alarmSetBoot != bootCount()) prefs.edit { putInt(KEY_ALARM_BOOT, bootCount()) }
     }
+
+    /** When the daily alarm was first set (setup finished), or null for older installs. */
+    val setupAt: LocalDateTime?
+        get() = prefs.getString(KEY_SETUP_AT, null)?.let {
+            runCatching { LocalDateTime.parse(it) }.getOrNull()
+        }
 
     /** Set when a force-stop deleted the alarm; the app shows a warning once. */
     fun noteAlarmLost() = prefs.edit { putBoolean(KEY_ALARM_LOST, true) }
@@ -129,6 +143,7 @@ class SessionStore(context: Context) {
         val DEFAULT_SCHEDULE = Schedule(LocalTime.of(6, 0), 30)
         private const val KEY_ALARM_BOOT = "alarm_set_boot"
         private const val KEY_ALARM_LOST = "alarm_lost"
+        private const val KEY_SETUP_AT = "setup_at"
         private const val KEY_START = "window_start_sec"
         private const val KEY_QUIT_DAY = "quit_day"
         private const val KEY_PICK_DAY = "picked_day"

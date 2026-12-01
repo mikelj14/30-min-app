@@ -143,4 +143,21 @@ class SessionTest {
         assertEquals(false, alarmLost(true, setBoot = null, boot = 61, pending = false))
         assertEquals(false, alarmLost(false, setBoot = 61, boot = 61, pending = false))
     }
+
+    @Test fun setupDayAfterWakeTimeSkipsAutomaticBlock() {
+        // Set up at 14:00, wake time 06:00: no automatic block that day (reboot at 18:00 too).
+        assertEquals(true, setupDaySkip(at(18), setupAt = at(14), start = six))
+        // Next day: normal.
+        assertEquals(false, setupDaySkip(at(7).plusDays(1), setupAt = at(14), start = six))
+    }
+
+    @Test fun setupBeforeWakeTimeBlocksToday() =
+        assertEquals(false, setupDaySkip(at(6), setupAt = at(5, 30), start = six))
+
+    @Test fun setupDayLaterPickedTimeStillBlocks() =
+        // Set up 14:00, picked 15:00 for today: the 15:00 alarm may block.
+        assertEquals(false, setupDaySkip(at(15), setupAt = at(14), start = LocalTime.of(15, 0)))
+
+    @Test fun existingUsersNeverSkip() =
+        assertEquals(false, setupDaySkip(at(18), setupAt = null, start = six))
 }

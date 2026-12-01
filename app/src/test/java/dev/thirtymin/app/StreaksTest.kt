@@ -133,4 +133,25 @@ class StreaksTest {
         assertEquals(true, exitWarning(4, 1).contains("streak stays"))
         assertEquals(true, exitWarning(4, 0).contains("starts over"))
     }
+
+    @Test fun frozenDayGetsFrostMarkAndStaysNeutralInMonth() {
+        val rows = listOf(rec(16, COMPLETED), rec(17, QUIT, 1), rec(18, COMPLETED))
+        val frozen = rows.frozenDays()
+        assertEquals(setOf(LocalDate.of(2026, 11, 17)), frozen)
+        assertEquals(
+            DayMark.FROZEN,
+            dayMark(LocalDate.of(2026, 11, 17), rows.outcomeMap(), today, frozen)
+        )
+        // 2 done, the frozen day neither done nor missed.
+        assertEquals(
+            MonthStats(2, 2),
+            monthStats(YearMonth.of(2026, 11), rows.outcomeMap(), today, frozen)
+        )
+    }
+
+    @Test fun notFrozenWhenBlockAfterExitFinishedOrFreezeUsedUp() {
+        // 17th: exit, then a picked block finished = done. 18th: second exit = broken.
+        val rows = listOf(rec(17, COMPLETED, quits = 1), rec(18, QUIT, 1))
+        assertEquals(emptySet<LocalDate>(), rows.frozenDays())
+    }
 }

@@ -68,6 +68,16 @@ fun canPickToday(
     running: Boolean
 ): Boolean = !running && (lastStart != today || quitDay == today)
 
+/**
+ * Setup day: was the app first set up at or after today's [start]? Then no
+ * automatic block today (permission granted, reboot, update): a new user
+ * must not be blocked in the middle of setup, nor later that day. Their
+ * first block is tomorrow, or today if they pick a time themselves.
+ * [setupAt] null = set up before this rule existed (existing user): never skip.
+ */
+fun setupDaySkip(now: LocalDateTime, setupAt: LocalDateTime?, start: LocalTime): Boolean =
+    setupAt != null && setupAt.toLocalDate() == now.toLocalDate() && setupAt.toLocalTime() >= start
+
 enum class ArmAction { BLOCK, WAIT, STOP }
 
 /**

@@ -60,17 +60,26 @@ fun longestStreak(days: Map<LocalDate, Outcome>): Int {
     return best
 }
 
-/** How the History calendar draws a day. NONE = no shape (neutral, pending, untracked or future). */
-enum class DayMark { DONE, MISSED, NONE }
+/**
+ * How the History calendar draws a day. FROZEN = an exit the weekly freeze
+ * covered. NONE = no shape (neutral, pending, untracked or future).
+ */
+enum class DayMark { DONE, MISSED, FROZEN, NONE }
 
 /**
  * Same rules as the streak: SYSTEM is neutral, QUIT or a past day without a
  * record is missed. Days before the first record are not tracked, so a new
  * user does not see weeks of misses.
  */
-fun dayMark(date: LocalDate, days: Map<LocalDate, Outcome>, today: LocalDate): DayMark {
+fun dayMark(
+    date: LocalDate,
+    days: Map<LocalDate, Outcome>,
+    today: LocalDate,
+    frozen: Set<LocalDate> = emptySet()
+): DayMark {
     val first = days.keys.minOrNull() ?: return DayMark.NONE
     if (date < first || date > today) return DayMark.NONE
+    if (date in frozen) return DayMark.FROZEN
     return when (days[date]) {
         Outcome.COMPLETED -> DayMark.DONE
         Outcome.SYSTEM -> DayMark.NONE
@@ -79,11 +88,16 @@ fun dayMark(date: LocalDate, days: Map<LocalDate, Outcome>, today: LocalDate): D
     }
 }
 
-/** "[done] of [tracked] mornings this month"; tracked = done + missed. */
+/** "[done] of [tracked] mornings this month"; tracked = done + missed (frozen days are neutral). */
 data class MonthStats(val done: Int, val tracked: Int)
 
-fun monthStats(month: YearMonth, days: Map<LocalDate, Outcome>, today: LocalDate): MonthStats {
-    val marks = (1..month.lengthOfMonth()).map { dayMark(month.atDay(it), days, today) }
+fun monthStats(
+    month: YearMonth,
+    days: Map<LocalDate, Outcome>,
+    today: LocalDate,
+    frozen: Set<LocalDate> = emptySet()
+): MonthStats {
+    val marks = (1..month.lengthOfMonth()).map { dayMark(month.atDay(it), days, today, frozen) }
     val done = marks.count { it == DayMark.DONE }
     return MonthStats(done, done + marks.count { it == DayMark.MISSED })
 }
@@ -115,6 +129,18 @@ fun List<SessionRecord>.outcomeMap(): Map<LocalDate, Outcome> {
             else -> Outcome.SYSTEM // frozen
         }
     }
+}
+
+/**
+ * Days an exit was covered by the weekly freeze and no later block finished:
+ * the streak skipped them (a finished block after the exit shows as done).
+ */
+fun List<SessionRecord>.frozenDays(): Set<LocalDate> {
+    val outcomes = outcomeMap()
+    return filter { it.quits > 0 }
+        .map { LocalDate.ofEpochDay(it.day) }
+        .filter { outcomes[it] == Outcome.SYSTEM }
+        .toSet()
 }
 
 /** Freezes still free in [today]'s week; 0 = the next exit breaks the streak. */

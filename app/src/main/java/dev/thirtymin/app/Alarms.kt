@@ -77,20 +77,27 @@ object Alarms {
         store.pickToday(today, start)
         scheduleDaily(context) // a later time today: the alarm moves there
         // App in front: starting a foreground service is allowed.
-        if (LocalTime.now() >= start) armIfDue(context, store.scheduleFor(today), "pick")
+        val due = LocalTime.now() >= start
+        if (due) armIfDue(context, store.scheduleFor(today), "pick", byUser = true)
         return true
     }
 
     /**
      * Start [BlockerService] waiting for the unlock, if [phase] says ARMED.
      * Stale (delivered before the start or already blocked today) or a
-     * running block (never restart or interrupt it): stay quiet.
+     * running block (never restart or interrupt it): stay quiet. Also quiet
+     * on the setup day ([setupDaySkip]), unless [byUser] picked the time.
      */
-    fun armIfDue(context: Context, schedule: Schedule, why: String?) {
+    fun armIfDue(context: Context, schedule: Schedule, why: String?, byUser: Boolean = false) {
         val store = SessionStore(context)
+        val now = LocalDateTime.now()
+        if (!byUser && setupDaySkip(now, store.setupAt, schedule.start)) {
+            Log.i(TAG, "$why: ignored, setup day")
+            return
+        }
         val p =
             phase(
-                LocalDateTime.now(),
+                now,
                 SystemClock.elapsedRealtime(),
                 schedule,
                 store.lastStart,
