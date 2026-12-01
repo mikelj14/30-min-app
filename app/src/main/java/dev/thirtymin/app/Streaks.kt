@@ -20,6 +20,7 @@ enum class Outcome { COMPLETED, QUIT, SYSTEM }
  * Streak counting rules (user decisions, phase 5.5):
  * COMPLETED adds one; SYSTEM is neutral (skipped, never breaks);
  * QUIT or a day with no record breaks it.
+ * Emergency exits get a weekly freeze first: see [outcomeMap].
  */
 private fun step(outcome: Outcome?): Int? = when (outcome) {
     Outcome.COMPLETED -> 1
@@ -32,7 +33,7 @@ private fun step(outcome: Outcome?): Int? = when (outcome) {
  * morning may still come), so the streak runs through yesterday until then.
  * A running block has no outcome yet and reads as SYSTEM: neutral, same effect.
  */
-// ponytail: "today pending" lasts all day, also after the window ended; a
+// ponytail: "today pending" lasts all day, also after the wake time; a
 // missed today shows as broken only tomorrow. Pass the schedule if that matters.
 fun currentStreak(days: Map<LocalDate, Outcome>, today: LocalDate): Int {
     var day = if (today in days) today else today.minusDays(1)
@@ -85,6 +86,42 @@ fun monthStats(month: YearMonth, days: Map<LocalDate, Outcome>, today: LocalDate
     val marks = (1..month.lengthOfMonth()).map { dayMark(month.atDay(it), days, today) }
     val done = marks.count { it == DayMark.DONE }
     return MonthStats(done, done + marks.count { it == DayMark.MISSED })
+}
+
+/** Emergency exits per week (Monday to Sunday) that freeze the streak instead of breaking it. */
+const val FREEZES_PER_WEEK = 1
+
+/** Monday of [day]'s week. */
+fun weekStart(day: LocalDate): LocalDate = day.minusDays(day.dayOfWeek.value - 1L)
+
+/**
+ * day -> outcome as the streak counts it. A row without an outcome is SYSTEM
+ * (running, or the process died). Exits ([SessionRecord.quits]) are counted
+ * per week in day order: while within [FREEZES_PER_WEEK] the day is frozen
+ * (SYSTEM, neutral), or COMPLETED if a block picked after the exit finished.
+ * The exit past the weekly freeze breaks the streak (QUIT), even if a later
+ * block that day finished.
+ */
+fun List<SessionRecord>.outcomeMap(): Map<LocalDate, Outcome> {
+    val used = mutableMapOf<LocalDate, Int>()
+    return sortedBy { it.day }.associate { r ->
+        val date = LocalDate.ofEpochDay(r.day)
+        val outcome = r.outcome ?: Outcome.SYSTEM
+        if (r.quits == 0) return@associate date to outcome
+        val total = used.merge(weekStart(date), r.quits, Int::plus)!!
+        date to when {
+            total > FREEZES_PER_WEEK -> Outcome.QUIT
+            outcome == Outcome.COMPLETED -> Outcome.COMPLETED
+            else -> Outcome.SYSTEM // frozen
+        }
+    }
+}
+
+/** Freezes still free in [today]'s week; 0 = the next exit breaks the streak. */
+fun freezesLeft(records: List<SessionRecord>, today: LocalDate): Int {
+    val week = weekStart(today)
+    val used = records.filter { weekStart(LocalDate.ofEpochDay(it.day)) == week }.sumOf { it.quits }
+    return (FREEZES_PER_WEEK - used).coerceAtLeast(0)
 }
 
 /** Home screen (design 1a) numbers. [minutes] = planned minutes of completed mornings. */

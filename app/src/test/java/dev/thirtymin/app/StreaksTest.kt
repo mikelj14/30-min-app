@@ -92,4 +92,45 @@ class StreaksTest {
             homeStats(rows, today)
         )
     }
+
+    // Weekly freeze. 2026-11-16 is a Monday; today (19th) a Thursday.
+    private fun rec(day: Int, o: Outcome?, quits: Int = 0) =
+        SessionRecord(LocalDate.of(2026, 11, day).toEpochDay(), 0, 30, null, o, quits)
+
+    @Test fun firstExitInWeekFreezes() {
+        val rows = listOf(rec(16, COMPLETED), rec(17, COMPLETED), rec(18, QUIT, 1))
+        assertEquals(SYSTEM, rows.outcomeMap()[LocalDate.of(2026, 11, 18)])
+        assertEquals(2, currentStreak(rows.outcomeMap(), today))
+    }
+
+    @Test fun blockAfterExitStillCounts() {
+        val rows = listOf(rec(17, COMPLETED), rec(18, COMPLETED, quits = 1))
+        assertEquals(2, currentStreak(rows.outcomeMap(), today))
+    }
+
+    @Test fun secondExitInWeekBreaks() {
+        val rows = listOf(rec(16, COMPLETED), rec(17, QUIT, 1), rec(18, COMPLETED, quits = 1))
+        assertEquals(QUIT, rows.outcomeMap()[LocalDate.of(2026, 11, 18)])
+        assertEquals(0, currentStreak(rows.outcomeMap(), today))
+    }
+
+    @Test fun twoExitsSameDayBreak() {
+        val rows = listOf(rec(17, COMPLETED), rec(18, QUIT, 2))
+        assertEquals(0, currentStreak(rows.outcomeMap(), today))
+    }
+
+    @Test fun freezeResetsOnMonday() {
+        // Exit Sunday the 15th (last week), exit Monday the 16th: both frozen.
+        val rows =
+            listOf(rec(14, COMPLETED), rec(15, QUIT, 1), rec(16, QUIT, 1), rec(17, COMPLETED))
+        assertEquals(2, currentStreak(rows.outcomeMap(), LocalDate.of(2026, 11, 17)))
+        assertEquals(0, freezesLeft(rows, today))
+        assertEquals(1, freezesLeft(rows, LocalDate.of(2026, 11, 23)))
+    }
+
+    @Test fun exitWarningMatchesFreezes() {
+        assertEquals("", exitWarning(4, null))
+        assertEquals(true, exitWarning(4, 1).contains("streak stays"))
+        assertEquals(true, exitWarning(4, 0).contains("starts over"))
+    }
 }

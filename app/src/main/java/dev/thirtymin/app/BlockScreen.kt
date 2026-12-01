@@ -120,12 +120,14 @@ class OverlayOwner : SavedStateRegistryOwner {
 /**
  * Design 1b. All state lives in [BlockerService]; this only draws it.
  * @param streak current streak before today, null while loading or unreadable.
+ * @param freezes weekly freezes left before this block's exit, null while loading or unreadable.
  */
 @Composable
 fun BlockScreen(
     remainingMs: Long,
     totalMs: Long,
     streak: Int?,
+    freezes: Int?,
     endedEarly: Boolean,
     completed: Boolean,
     onExit: () -> Unit,
@@ -140,7 +142,12 @@ fun BlockScreen(
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             if (endedEarly) {
                 Text(
-                    "Block ended early. See you tomorrow morning.",
+                    if (freezes != null && freezes > 0) {
+                        "Block ended. Today is frozen, so your streak is safe. " +
+                            "Open 30-Min to pick a new time for today."
+                    } else {
+                        "Block ended early. See you tomorrow morning."
+                    },
                     Modifier.align(Alignment.Center).padding(32.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     color = c.onSurfaceVariant,
@@ -192,8 +199,35 @@ fun BlockScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
             )
 
-            if (taps >= EXIT_TAPS) ExitConfirm(streak, onEnd = onExit, onKeep = { taps = 0 })
+            if (taps >= EXIT_TAPS) {
+                ExitConfirm(
+                    exitWarning(streak, freezes),
+                    onEnd = onExit,
+                    onKeep = { taps = 0 }
+                )
+            }
         }
+    }
+}
+
+/**
+ * What an exit does to the streak. Unknown (still loading or unreadable) =
+ * say nothing rather than guess.
+ */
+fun exitWarning(streak: Int?, freezes: Int?): String {
+    val has = streak != null && streak > 0
+    return when {
+        freezes == null -> ""
+
+        freezes > 0 && has ->
+            "This uses your weekly freeze: your $streak-morning streak stays, " +
+                "and you can pick a new time for today. "
+
+        freezes > 0 -> "This uses your weekly freeze. You can pick a new time for today. "
+
+        has -> "You already used this week's freeze, so your $streak-morning streak starts over. "
+
+        else -> "You already used this week's freeze. "
     }
 }
 
@@ -267,7 +301,7 @@ private fun Tile(value: String, suffix: String, label: String, modifier: Modifie
  * which a service overlay has no token for.
  */
 @Composable
-private fun ExitConfirm(streak: Int?, onEnd: () -> Unit, onKeep: () -> Unit) {
+private fun ExitConfirm(warning: String, onEnd: () -> Unit, onKeep: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
         Modifier.fillMaxSize().background(c.scrim.copy(alpha = 0.6f))
@@ -283,16 +317,7 @@ private fun ExitConfirm(streak: Int?, onEnd: () -> Unit, onKeep: () -> Unit) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("End this morning's block?", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    (
-                        if (streak != null &&
-                            streak > 0
-                        ) {
-                            "Your $streak-morning streak will start over tomorrow. "
-                        } else {
-                            ""
-                        }
-                        ) +
-                        "Calls never need an exit: hold the Phone button.",
+                    warning + "Calls never need an exit: hold the Phone button.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.onSurfaceVariant
                 )

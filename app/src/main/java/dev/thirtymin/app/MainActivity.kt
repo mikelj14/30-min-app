@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +65,14 @@ class MainActivity : ComponentActivity() {
     private var showSetup by mutableStateOf(false)
     private var showTutorial by mutableStateOf(false)
 
+    // Bumped on resume and on every SessionStore change (also from the service:
+    // block start, exit, end), so Today re-reads it. Resume matters too: an app
+    // left open overnight must not show yesterday's card on an early morning.
+    private var refresh by mutableIntStateOf(0)
+
+    // A field: SharedPreferences keeps listeners only weakly.
+    private val storeListener = OnSharedPreferenceChangeListener { _, _ -> refresh++ }
+
     // Sticky for this visit: the alarm is fixed on resume, the warning stays readable.
     private var alarmWasLost by mutableStateOf(false)
 
@@ -76,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        SessionStore(this).listen(storeListener)
         readPermissions()
         // First run, or a required permission was lost: start on the checklist.
         showSetup = !(canOverlay && canAlarm)
@@ -149,6 +160,12 @@ class MainActivity : ComponentActivity() {
         // Alarms vanish on force-stop and permission revoke: re-set on every open.
         Alarms.scheduleDaily(this)
         if (store.takeAlarmLost()) alarmWasLost = true
+        refresh++
+    }
+
+    override fun onDestroy() {
+        SessionStore(this).unlisten(storeListener)
+        super.onDestroy()
     }
 
     private fun closeTutorial() {
@@ -184,7 +201,7 @@ class MainActivity : ComponentActivity() {
         Permission(
             R.drawable.ic_alarm,
             "Exact alarms",
-            "To know when your wake window opens.",
+            "To know when your wake time comes.",
             canAlarm,
             required = true
         ) { openAppSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) },
@@ -245,8 +262,18 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Today(rows: List<SessionRecord>, openHistory: () -> Unit) =
-        HomeScreen(rows, LocalDateTime.now(), schedule, openHistory) {
+    private fun Today(rows: List<SessionRecord>, openHistory: () -> Unit) {
+        // SharedPreferences reads are in memory: cheap.
+        val today = remember(refresh) {
+            val store = SessionStore(this)
+            val date = LocalDate.now()
+            TodayState(
+                store.startFor(date),
+                waiting = store.lastStart != date,
+                canPick = canPickToday(date, store.lastStart, store.quitDay, store.blockRunning())
+            )
+        }
+        HomeScreen(rows, LocalDateTime.now(), schedule, today, openHistory, ::pickToday) {
             if (alarmWasLost) LostAlarmCard { showSetup = true }
             // Test tools, not mornings: debug builds only (BuildConfig.DEBUG is a
             // compile-time false in release, so these are stripped there).
@@ -265,10 +292,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun pickToday(start: LocalTime) {
+        if (!Alarms.pickToday(this, start)) {
+            Toast.makeText(this, "Today's block can't be changed now", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** Null when saved, else the message the settings screen shows. */
-    private fun saveSchedule(start: LocalTime, end: LocalTime, minutes: Int): String? = try {
-        val s = userSchedule(start, end, minutes)
+    private fun saveSchedule(start: LocalTime, minutes: Int): String? = try {
+        val s = userSchedule(start, minutes)
         if (Alarms.updateSchedule(this, s)) {
             schedule = s
             null

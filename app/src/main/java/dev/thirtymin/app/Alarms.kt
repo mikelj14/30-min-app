@@ -7,14 +7,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /**
- * Exact alarm at window start -> [AlarmReceiver] -> [BlockerService] armed.
- * The schedule rides in the Intent extras so debug and daily alarms can
- * carry different windows through the same receiver and service.
+ * Exact alarm at the start time -> [AlarmReceiver] -> [BlockerService] armed.
+ * The debug alarm carries its own schedule in the Intent extras; the daily
+ * one reads today's schedule from [SessionStore] when it fires.
  */
 object Alarms {
     const val ACTION_DAILY = "dev.thirtymin.app.ALARM_DAILY"
@@ -31,7 +32,9 @@ object Alarms {
             store.noteAlarmLost()
         }
         val s = store.schedule
-        val ok = set(context, ACTION_DAILY, s, nextAlarmAt(ZonedDateTime.now(), s))
+        val now = ZonedDateTime.now()
+        val at = nextAlarmAt(now, store.startFor(now.toLocalDate()), s.start)
+        val ok = set(context, ACTION_DAILY, s, at)
         if (ok) store.markAlarmSet()
         return ok
     }
@@ -51,8 +54,7 @@ object Alarms {
 
     /**
      * Save new settings and move the daily alarm. Refused (false) during a
-     * block: changes apply from the next window. An armed service keeps the
-     * schedule it was started with, so today's window is never cut mid-way.
+     * block. A time picked for today (Today screen) still wins today.
      */
     fun updateSchedule(context: Context, s: Schedule): Boolean {
         val store = SessionStore(context)
@@ -63,18 +65,63 @@ object Alarms {
     }
 
     /**
-     * Debug builds only: a window that opens in 1 minute and lasts 7, with a
-     * 5-minute block: the shortest block that is recorded in history.
+     * Today screen: start today's block at [start] instead (before today's
+     * block, or after an emergency exit). A time already passed arms at once,
+     * so the next unlock (or the open app, right now) starts the block.
+     * False when not allowed now (see [canPickToday]).
+     */
+    fun pickToday(context: Context, start: LocalTime): Boolean {
+        val store = SessionStore(context)
+        val today = LocalDate.now()
+        if (!canPickToday(today, store.lastStart, store.quitDay, store.blockRunning())) return false
+        store.pickToday(today, start)
+        scheduleDaily(context) // a later time today: the alarm moves there
+        // App in front: starting a foreground service is allowed.
+        if (LocalTime.now() >= start) armIfDue(context, store.scheduleFor(today), "pick")
+        return true
+    }
+
+    /**
+     * Start [BlockerService] waiting for the unlock, if [phase] says ARMED.
+     * Stale (delivered before the start or already blocked today) or a
+     * running block (never restart or interrupt it): stay quiet.
+     */
+    fun armIfDue(context: Context, schedule: Schedule, why: String?) {
+        val store = SessionStore(context)
+        val p =
+            phase(
+                LocalDateTime.now(),
+                SystemClock.elapsedRealtime(),
+                schedule,
+                store.lastStart,
+                store.activeUntil
+            )
+        if (p != Phase.ARMED) {
+            Log.i(TAG, "$why: ignored, phase=$p")
+            return
+        }
+        Log.i(TAG, "$why: arming")
+        try {
+            // Background FGS start is allowed right after an exact alarm and
+            // after each RESCHEDULE_ACTIONS broadcast (documented exemptions).
+            context.startForegroundService(
+                Intent(context, BlockerService::class.java)
+                    .setAction(BlockerService.ACTION_ARM)
+                    .putSchedule(schedule)
+            )
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException: fail open, no block today.
+            Log.w(TAG, "could not arm", e)
+        }
+    }
+
+    /**
+     * Debug builds only: a start time 1 minute from now, with a 5-minute
+     * block: the shortest block that is recorded in history.
      */
     fun scheduleDebug(context: Context): Boolean {
         val at = ZonedDateTime.now().plusMinutes(1).withNano(0)
-        val start = at.toLocalTime()
-        // Clamp instead of wrapping past midnight (Schedule needs start < end);
-        // too close to midnight for a 5-minute block = refuse, not crash.
-        val end = start.plusMinutes(7).let { if (it > start) it else LocalTime.MAX }
-        val s =
-            runCatching { Schedule(start, end, BLOCK_MINUTES.first) }.getOrNull() ?: return false
-        return set(context, ACTION_DEBUG, s, at)
+        return set(context, ACTION_DEBUG, Schedule(at.toLocalTime(), BLOCK_MINUTES.first), at)
     }
 
     /** Returns false (fail open, no auto block) when exact alarms are not allowed. */
@@ -108,18 +155,15 @@ object Alarms {
 }
 
 private const val EXTRA_START = "window_start_sec"
-private const val EXTRA_END = "window_end_sec"
 private const val EXTRA_BLOCK_MINUTES = "block_minutes"
 
 fun Intent.putSchedule(s: Schedule): Intent = putExtra(EXTRA_START, s.start.toSecondOfDay())
-    .putExtra(EXTRA_END, s.end.toSecondOfDay())
     .putExtra(EXTRA_BLOCK_MINUTES, s.minutes)
 
 /** Null if extras are missing or invalid; callers then do nothing (fail open). */
 fun Intent.schedule(): Schedule? = runCatching {
     Schedule(
         LocalTime.ofSecondOfDay(getIntExtra(EXTRA_START, -1).toLong()),
-        LocalTime.ofSecondOfDay(getIntExtra(EXTRA_END, -1).toLong()),
         getIntExtra(EXTRA_BLOCK_MINUTES, -1)
     )
 }.getOrNull()
@@ -133,46 +177,25 @@ fun Intent.schedule(): Schedule? = runCatching {
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val reschedule = intent.action in RESCHEDULE_ACTIONS
+        val action = intent.action
+        val reschedule = action in RESCHEDULE_ACTIONS
+        // Not one of ours: do nothing.
+        if (!reschedule && action != Alarms.ACTION_DAILY && action != Alarms.ACTION_DEBUG) return
         // Re-arm the next daily alarm first, so a failure below cannot skip
         // future days. Re-checks the exact alarm permission each time.
         if (intent.action == Alarms.ACTION_DAILY || reschedule) Alarms.scheduleDaily(context)
-        // System events carry no schedule; they stand for the daily one.
+        // Daily alarm and system events: today's schedule, read now, so a
+        // time picked for today is used. Debug alarm: the one it carries.
         val schedule =
-            (if (reschedule) SessionStore(context).schedule else intent.schedule()) ?: return
-
-        // Stale (delivered after window end) or already blocked today: stay quiet.
-        val store = SessionStore(context)
-        val p =
-            phase(
-                LocalDateTime.now(),
-                SystemClock.elapsedRealtime(),
-                schedule,
-                store.lastStart,
-                store.activeUntil
-            )
-        // ACTIVE (block running: never restart or interrupt it), DONE, IDLE: stop here.
-        if (p != Phase.ARMED) {
-            Log.i(TAG, "${intent.action}: ignored, phase=$p")
-            return
-        }
-        Log.i(TAG, "${intent.action}: arming")
-        try {
-            // Background FGS start is allowed right after an exact alarm and
-            // after each RESCHEDULE_ACTIONS broadcast (documented exemptions).
-            context.startForegroundService(
-                Intent(context, BlockerService::class.java)
-                    .setAction(BlockerService.ACTION_ARM)
-                    .putSchedule(schedule)
-            )
-        } catch (e: IllegalStateException) {
-            // ForegroundServiceStartNotAllowedException: fail open, no block today.
-            Log.w(TAG, "could not arm", e)
-        }
+            if (intent.action == Alarms.ACTION_DEBUG) {
+                intent.schedule() ?: return
+            } else {
+                SessionStore(context).scheduleFor(LocalDate.now())
+            }
+        Alarms.armIfDue(context, schedule, intent.action)
     }
 
     private companion object {
-        const val TAG = "AlarmReceiver"
         val RESCHEDULE_ACTIONS =
             setOf(
                 Intent.ACTION_BOOT_COMPLETED, // alarms are wiped by reboot

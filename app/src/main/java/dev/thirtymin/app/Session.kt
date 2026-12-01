@@ -1,6 +1,5 @@
 package dev.thirtymin.app
 
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -9,15 +8,13 @@ import java.time.ZonedDateTime
 // Pure session logic: no Android imports, so it runs in plain JVM unit tests.
 // Android code feeds in the clock and stored values and acts on the answer.
 
-/** User settings. Window is same-day only: [start] must be before [end]. */
-data class Schedule(val start: LocalTime, val end: LocalTime, val minutes: Int) {
-    // ponytail: no midnight-wrapping windows; morning use case never needs them.
+/**
+ * User settings: the wake time and the block length. The first unlock at or
+ * after [start] starts the block, until the end of that day.
+ */
+data class Schedule(val start: LocalTime, val minutes: Int) {
     init {
-        require(start < end) { "window must start before it ends" }
         require(minutes > 0) { "minutes must be positive" }
-        require(Duration.between(start, end).toMinutes() >= minutes) {
-            "window must be at least as long as the block"
-        }
     }
 }
 
@@ -28,11 +25,11 @@ val BLOCK_MINUTES = 5..120
  * Settings screen input -> [Schedule]. Throws IllegalArgumentException whose
  * message the screen shows as is.
  */
-fun userSchedule(start: LocalTime, end: LocalTime, minutes: Int): Schedule {
+fun userSchedule(start: LocalTime, minutes: Int): Schedule {
     require(minutes in BLOCK_MINUTES) {
         "block must be ${BLOCK_MINUTES.first}-${BLOCK_MINUTES.last} minutes"
     }
-    return Schedule(start, end, minutes)
+    return Schedule(start, minutes)
 }
 
 enum class Phase { IDLE, ARMED, ACTIVE, DONE }
@@ -55,15 +52,27 @@ fun phase(
 ): Phase = when {
     activeUntil != null && nowElapsed < activeUntil -> Phase.ACTIVE
     lastStart == now.toLocalDate() -> Phase.DONE
-    now.toLocalTime() >= schedule.start && now.toLocalTime() < schedule.end -> Phase.ARMED
+    now.toLocalTime() >= schedule.start -> Phase.ARMED
     else -> Phase.IDLE
 }
+
+/**
+ * May the user pick a new block time for today? Before today's block, or
+ * after an emergency exit ended it ([quitDay] = today). Never while a block
+ * runs, and never after today's block finished.
+ */
+fun canPickToday(
+    today: LocalDate,
+    lastStart: LocalDate?,
+    quitDay: LocalDate?,
+    running: Boolean
+): Boolean = !running && (lastStart != today || quitDay == today)
 
 enum class ArmAction { BLOCK, WAIT, STOP }
 
 /**
  * Armed service saw the alarm, a screen-on or an unlock: what now?
- * Only ARMED can block, so stale alarms (window over) and duplicates
+ * Only ARMED can block, so alarms before the start time and duplicates
  * (already blocked today, even before a process restart) both STOP.
  * "In use" = screen on AND past the lock screen.
  */
@@ -73,19 +82,22 @@ fun armAction(phase: Phase, interactive: Boolean, keyguardLocked: Boolean): ArmA
     else -> ArmAction.WAIT
 }
 
-/** When to fire the next alarm: today's window start if still ahead, else tomorrow's. */
-fun nextWindowStart(now: LocalDateTime, schedule: Schedule): LocalDateTime {
-    val today = now.toLocalDate().atTime(schedule.start)
-    return if (now < today) today else today.plusDays(1)
+/**
+ * When to fire the next alarm: today's start if still ahead, else tomorrow's.
+ * [todayStart] is today's own time when the user picked one, else the daily one.
+ */
+fun nextStart(now: LocalDateTime, todayStart: LocalTime, daily: LocalTime): LocalDateTime {
+    val today = now.toLocalDate().atTime(todayStart)
+    return if (now < today) today else now.toLocalDate().plusDays(1).atTime(daily)
 }
 
 /**
- * [nextWindowStart] pinned to a time zone. Calendar math, not +24h, so a
+ * [nextStart] pinned to a time zone. Calendar math, not +24h, so a
  * DST change still fires at 06:00 local. A start inside a DST gap
  * (e.g. 02:30 on spring-forward night) moves forward by the gap length.
  */
-fun nextAlarmAt(now: ZonedDateTime, schedule: Schedule): ZonedDateTime =
-    nextWindowStart(now.toLocalDateTime(), schedule).atZone(now.zone)
+fun nextAlarmAt(now: ZonedDateTime, todayStart: LocalTime, daily: LocalTime): ZonedDateTime =
+    nextStart(now.toLocalDateTime(), todayStart, daily).atZone(now.zone)
 
 /**
  * During a phone pass: should the block come back now?

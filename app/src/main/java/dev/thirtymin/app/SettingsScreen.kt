@@ -63,24 +63,23 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     saved: Schedule,
-    onSave: (LocalTime, LocalTime, Int) -> String?,
+    onSave: (LocalTime, Int) -> String?,
     setupSummary: String,
     onOpenSetup: () -> Unit,
     onOpenTutorial: () -> Unit
 ) {
     var start by remember(saved) { mutableStateOf(saved.start) }
-    var end by remember(saved) { mutableStateOf(saved.end) }
     var minutes by remember(saved) { mutableFloatStateOf(saved.minutes.toFloat()) }
-    var picking by remember { mutableStateOf<Picking?>(null) }
+    var picking by remember { mutableStateOf(false) }
     // null = nothing to say yet; error = shown in the error color.
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
     val is24h = DateFormat.is24HourFormat(LocalContext.current)
     val timeFormat = DateTimeFormatter.ofPattern(if (is24h) "H:mm" else "h:mm a")
     val save = {
-        val problem = onSave(start, end, minutes.roundToInt())
+        val problem = onSave(start, minutes.roundToInt())
         error = problem != null
-        message = problem ?: "Saved. Applies from the next window."
+        message = problem ?: "Saved. To change only today, use the Today screen."
     }
 
     Column(
@@ -89,18 +88,13 @@ fun SettingsScreen(
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
-        Section("Wake window") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimeTile("From", start.format(timeFormat), Modifier.weight(1f)) {
-                    picking = Picking.START
-                }
-                TimeTile("Until", end.format(timeFormat), Modifier.weight(1f)) {
-                    picking = Picking.END
-                }
+        Section("Wake time") {
+            TimeTile("From", start.format(timeFormat), Modifier.fillMaxWidth()) {
+                picking = true
             }
             Hint(
-                "The block starts at your first unlock inside this window. " +
-                    "Outside it, 30-Min stays quiet."
+                "The block starts at your first unlock from this time on. " +
+                    "Before it, 30-Min stays quiet. Up early? Pick a time for today on Today."
             )
         }
 
@@ -195,15 +189,15 @@ fun SettingsScreen(
         Hint("Version ${BuildConfig.VERSION_NAME}")
     }
 
-    picking?.let { which ->
+    if (picking) {
         TimeSheet(
-            title = if (which == Picking.START) "Window opens" else "Window closes",
-            initial = if (which == Picking.START) start else end,
+            title = "Wake time",
+            initial = start,
             is24h = is24h,
-            onDismiss = { picking = null },
+            onDismiss = { picking = false },
             onPick = {
-                if (which == Picking.START) start = it else end = it
-                picking = null
+                start = it
+                picking = false
                 save()
             }
         )
@@ -227,8 +221,6 @@ private fun LinkRow(@DrawableRes icon: Int, title: String, hint: String, onClick
     }
     Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = tint)
 }
-
-private enum class Picking { START, END }
 
 private val TRACK = Color(0xFF3A352E)
 
@@ -314,15 +306,17 @@ private fun SmallLabel(text: String, modifier: Modifier = Modifier) = Text(
 
 /**
  * Bottom sheet with hour and minute wheels. Minutes move in 5-minute steps:
- * a wake window never needs more, and big targets beat an exact dial.
+ * a wake time never needs more, and big targets beat an exact dial.
+ * [nowFrom]: a picked time at or before it is labelled "Start now" (Today screen).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeSheet(
+fun TimeSheet(
     title: String,
     initial: LocalTime,
     is24h: Boolean,
     onDismiss: () -> Unit,
+    nowFrom: LocalTime? = null,
     onPick: (LocalTime) -> Unit
 ) {
     var hour by remember { mutableIntStateOf(initial.hour) }
@@ -366,7 +360,11 @@ private fun TimeSheet(
                 Modifier.fillMaxWidth().height(56.dp)
             ) {
                 Text(
-                    "Set ${picked.format(fullFormat)}",
+                    if (nowFrom != null && picked <= nowFrom) {
+                        "Start now"
+                    } else {
+                        "Set ${picked.format(fullFormat)}"
+                    },
                     style = MaterialTheme.typography.titleMedium
                 )
             }

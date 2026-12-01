@@ -15,11 +15,14 @@ The first time you unlock your phone in the morning, 30-Min covers the screen
 with a countdown. No apps, no feeds, no messages until it runs out. Then your
 phone is yours again, and the app counts the morning toward your streak.
 
-- **You pick the window and the length.** For example: block 30 minutes, starting
-  the first time I unlock between 07:00 and 10:00. Any length from 5 to 120 minutes.
+- **You pick a wake time and the length.** For example: block 30 minutes, starting
+  the first time I unlock from 07:00 on. Any length from 5 to 120 minutes.
+- **Up early, or need a second try?** Pick a different start time for today on the
+  Today screen. Pick a time that already passed and the block starts now.
 - **Calls still work.** Press and hold the phone button to open the dialer.
-- **There's a way out.** Tap the exit button 5 times and confirm. It ends today's
-  block and breaks your streak, so it's there for real emergencies.
+- **There's a way out.** Tap the exit button 5 times and confirm. The first exit in a
+  week only freezes your streak, and you can pick a new time for today's block. A
+  second exit that week breaks it, so it's there for real emergencies.
 - **Streaks and history.** A calendar of protected mornings, missed ones, and
   the time you got back.
 - **Private by design.** No account, no ads, no tracking. The app has no internet
@@ -47,7 +50,7 @@ The app version is at the bottom of its Settings tab.
 
 - **Kotlin** and **Jetpack Compose** with Material 3, one small native app
 - **Room** (SQLite) for history, kept only on the device
-- **AlarmManager** exact alarms to open the morning window, a **foreground service**
+- **AlarmManager** exact alarms at your wake time, a **foreground service**
   that waits for your first unlock, and a **screen overlay** for the block
 - **GitHub Actions** CI on every pull request: secret scan, ktlint, Android Lint,
   unit tests, debug and release builds
