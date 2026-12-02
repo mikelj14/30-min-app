@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
         Permission(
             R.drawable.ic_battery_full,
             "Unrestricted battery",
-            "Keeps 30-Min awake overnight. Battery › Unrestricted.",
+            "Keeps 30 Min awake overnight. Battery › Unrestricted.",
             batteryFree,
             required = false
             // App info page, not the direct exemption request: Play restricts that one.
@@ -427,7 +427,7 @@ private fun LostAlarmCard(onOpenSetup: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.extraLarge, color = c.primaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "Your phone stopped 30-Min",
+                "Your phone stopped 30 Min",
                 style = MaterialTheme.typography.titleMedium,
                 color = c.onPrimaryContainer
             )
