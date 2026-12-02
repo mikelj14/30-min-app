@@ -22,7 +22,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="30-Min"
+        android:label="30 Min"
         android:theme="@style/Theme.ThirtyMin">
         <activity
             android:name=".MainActivity"

@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// "Morning" (day slot of Auto): the original 30-Min palette (amber + green, warm greys)
+// "Morning" (day slot of Auto): the original 30 Min palette (amber + green, warm greys)
 // turned light. Amber = actions (at most once or twice per screen), green = success only.
 // Text shades of amber and green are darkened to pass 4.5:1 on the cream ground.
 private val Morning =

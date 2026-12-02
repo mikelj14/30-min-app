@@ -1,7 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="160" height="160">
-  <rect x="18" y="18" width="72" height="72" rx="16" fill="#14120F"/>
-  <circle cx="54" cy="54" r="24" fill="none" stroke="#34302A" stroke-width="7"/>
-  <path d="M54 30 A24 24 0 0 1 54 78" fill="none" stroke="#F2B35B" stroke-width="7" stroke-linecap="round"/>
-  <path d="M43 61 A11 11 0 0 1 65 61 Z" fill="#F8D7A6"/>
-  <path d="M39.5 61 H68.5" stroke="#F8D7A6" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- 30 Min app icon: the sun half risen behind the hills over the Daybreak dawn sky.
+       Same shapes as res/drawable/ic_launcher_{background,foreground}.xml (108 canvas, 72 visible). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0.18" stop-color="#16234A"/>
+      <stop offset="0.42" stop-color="#3B4B86"/>
+      <stop offset="0.56" stop-color="#C9798A"/>
+      <stop offset="0.66" stop-color="#F6A97A"/>
+    </linearGradient>
+    <clipPath id="r"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="108" height="108" fill="url(#sky)"/>
+    <circle cx="54" cy="66" r="24" fill="#FFE6C4" fill-opacity="0.12"/>
+    <circle cx="54" cy="66" r="19.5" fill="#FFE6C4" fill-opacity="0.22"/>
+    <circle cx="54" cy="66" r="15" fill="#FFF1DC"/>
+    <path d="M0,68 C24,62 40,67 58,65 C78,63 92,64 108,61 V108 H0 Z" fill="#7E5C6A"/>
+    <path d="M0,76 C22,72 44,77 66,74 C84,71 96,73 108,71 V108 H0 Z" fill="#1A1633"/>
+  </g>
 </svg>

@@ -23,7 +23,7 @@ advisory and credit you if you'd like.
 
 ## Scope
 
-30-Min is an Android app with no server, no account and no internet
+30 Min is an Android app with no server, no account and no internet
 permission. Everything it stores stays on the phone. In scope:
 
 - the app itself (for example, another app on the phone reading or changing

@@ -164,7 +164,7 @@ fun BlockScreen(
                         "Night block ended. Sleep well."
                     } else if (freezes != null && freezes > 0) {
                         "Block ended. Today is frozen, so your streak is safe. " +
-                            "Open 30-Min to pick a new time for today."
+                            "Open 30 Min to pick a new time for today."
                     } else {
                         "Block ended early. See you tomorrow morning."
                     },
