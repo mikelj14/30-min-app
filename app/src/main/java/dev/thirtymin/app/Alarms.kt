@@ -1,16 +1,21 @@
 package dev.thirtymin.app
 
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.text.format.DateFormat
 import android.util.Log
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * Exact alarm at the start time -> [AlarmReceiver] -> [BlockerService] armed.
@@ -20,6 +25,11 @@ import java.time.ZonedDateTime
 object Alarms {
     const val ACTION_DAILY = "dev.thirtymin.app.ALARM_DAILY"
     const val ACTION_DEBUG = "dev.thirtymin.app.ALARM_DEBUG"
+    const val ACTION_NIGHT = "dev.thirtymin.app.ALARM_NIGHT"
+    const val ACTION_NIGHT_SOON = "dev.thirtymin.app.ALARM_NIGHT_SOON"
+
+    /** The night reminder comes this long before bedtime. */
+    const val NIGHT_WARN_MINUTES = 15L
     private const val TAG = "Alarms"
 
     fun scheduleDaily(context: Context): Boolean {
@@ -36,7 +46,99 @@ object Alarms {
         val at = nextAlarmAt(now, store.startFor(now.toLocalDate()), s.start)
         val ok = set(context, ACTION_DAILY, s, at)
         if (ok) store.markAlarmSet()
+        scheduleNight(context, store)
         return ok
+    }
+
+    /** Bedtime alarm, or none when the night block is off. Rides on every [scheduleDaily]. */
+    private fun scheduleNight(context: Context, store: SessionStore) {
+        if (!store.nightOn) {
+            for (action in listOf(ACTION_NIGHT, ACTION_NIGHT_SOON)) {
+                nightIntent(context, action, PendingIntent.FLAG_NO_CREATE)?.let {
+                    context.getSystemService(AlarmManager::class.java).cancel(it)
+                    it.cancel()
+                }
+            }
+            return
+        }
+        val bed = store.bedtime
+        val now = ZonedDateTime.now()
+        set(context, ACTION_NIGHT, Schedule(bed, NIGHT_MINUTES), nextAlarmAt(now, bed, bed))
+        // LocalTime wraps: bedtime 00:05 warns at 23:55 the evening before.
+        val warn = bed.minusMinutes(NIGHT_WARN_MINUTES)
+        set(context, ACTION_NIGHT_SOON, Schedule(bed, NIGHT_MINUTES), nextAlarmAt(now, warn, warn))
+    }
+
+    /**
+     * "Night block in 15 min" notification. Tap opens the app; it removes
+     * itself at bedtime. Without the notification permission the system drops it.
+     */
+    fun notifyNightSoon(context: Context) {
+        val store = SessionStore(context)
+        if (!store.nightOn) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return
+        nm.createNotificationChannel(
+            NotificationChannel(
+                NIGHT_CHANNEL,
+                "Night block reminder",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
+        val open =
+            PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+        // Same 24-hour choice as the Settings screen, not the locale's default.
+        val pattern = if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a"
+        val bed = store.bedtime.format(DateTimeFormatter.ofPattern(pattern))
+        nm.notify(
+            NIGHT_NOTIFICATION_ID,
+            Notification.Builder(context, NIGHT_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setContentTitle("Night block at $bed")
+                .setContentText("After $bed, your first unlock locks the phone for 1 hour.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setTimeoutAfter(NIGHT_WARN_MINUTES * 60_000)
+                .build()
+        )
+    }
+
+    private fun nightIntent(context: Context, action: String, flag: Int): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            requestCode(action),
+            Intent(context, AlarmReceiver::class.java).setAction(action),
+            flag or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /**
+     * Start [BlockerService] waiting for the night's first unlock, if the
+     * night block is on and tonight has not had one yet ([nightArmed]).
+     */
+    fun armNightIfDue(context: Context, why: String?) {
+        val store = SessionStore(context)
+        if (!store.nightOn) return
+        val bed = store.bedtime
+        if (!nightArmed(LocalDateTime.now(), bed, store.schedule.start, store.lastNight)) {
+            Log.i(TAG, "$why: night ignored")
+            return
+        }
+        Log.i(TAG, "$why: arming night")
+        try {
+            context.startForegroundService(
+                Intent(context, BlockerService::class.java)
+                    .setAction(BlockerService.ACTION_ARM)
+                    .putExtra(BlockerService.EXTRA_NIGHT, true)
+                    .putSchedule(Schedule(bed, NIGHT_MINUTES))
+            )
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "could not arm night", e) // fail open
+        }
     }
 
     /**
@@ -131,6 +233,16 @@ object Alarms {
         return set(context, ACTION_DEBUG, Schedule(at.toLocalTime(), BLOCK_MINUTES.first), at)
     }
 
+    private fun requestCode(action: String) = when (action) {
+        ACTION_DEBUG -> 1
+        ACTION_NIGHT -> 2
+        ACTION_NIGHT_SOON -> 3
+        else -> 0
+    }
+
+    private const val NIGHT_CHANNEL = "night_soon"
+    private const val NIGHT_NOTIFICATION_ID = 2 // BlockerService uses 1
+
     /** Returns false (fail open, no auto block) when exact alarms are not allowed. */
     private fun set(
         context: Context,
@@ -145,7 +257,7 @@ object Alarms {
         val pi =
             PendingIntent.getBroadcast(
                 context,
-                if (action == ACTION_DEBUG) 1 else 0,
+                requestCode(action),
                 Intent(context, AlarmReceiver::class.java).setAction(action).putSchedule(schedule),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
@@ -187,10 +299,22 @@ class AlarmReceiver : BroadcastReceiver() {
         val action = intent.action
         val reschedule = action in RESCHEDULE_ACTIONS
         // Not one of ours: do nothing.
-        if (!reschedule && action != Alarms.ACTION_DAILY && action != Alarms.ACTION_DEBUG) return
+        val ours =
+            setOf(
+                Alarms.ACTION_DAILY,
+                Alarms.ACTION_DEBUG,
+                Alarms.ACTION_NIGHT,
+                Alarms.ACTION_NIGHT_SOON
+            )
+        if (!reschedule && action !in ours) return
         // Re-arm the next daily alarm first, so a failure below cannot skip
         // future days. Re-checks the exact alarm permission each time.
-        if (intent.action == Alarms.ACTION_DAILY || reschedule) Alarms.scheduleDaily(context)
+        if (action != Alarms.ACTION_DEBUG) Alarms.scheduleDaily(context)
+        // Night alarm, or a reboot/update in the night: arm the night block.
+        // ponytail: a reschedule event can arm morning and night at once (23:00-midnight,
+        // morning never used); the later ARM, the night, wins.
+        if (action == Alarms.ACTION_NIGHT) return Alarms.armNightIfDue(context, action)
+        if (action == Alarms.ACTION_NIGHT_SOON) return Alarms.notifyNightSoon(context)
         // Daily alarm and system events: today's schedule, read now, so a
         // time picked for today is used. Debug alarm: the one it carries.
         val schedule =
@@ -200,6 +324,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 SessionStore(context).scheduleFor(LocalDate.now())
             }
         Alarms.armIfDue(context, schedule, intent.action)
+        if (reschedule) Alarms.armNightIfDue(context, action)
     }
 
     private companion object {

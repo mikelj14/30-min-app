@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private var batteryFree by mutableStateOf(false)
     private var canSeeUsage by mutableStateOf(false)
     private var schedule by mutableStateOf(SessionStore.DEFAULT_SCHEDULE)
+    private var nightOn by mutableStateOf(false)
+    private var bedtime by mutableStateOf(SessionStore.DEFAULT_BEDTIME)
     private var showSetup by mutableStateOf(false)
     private var showTutorial by mutableStateOf(false)
 
@@ -141,6 +143,9 @@ class MainActivity : ComponentActivity() {
                                 else -> SettingsScreen(
                                     schedule,
                                     ::saveSchedule,
+                                    nightOn,
+                                    bedtime,
+                                    ::saveNight,
                                     setupSummary(),
                                     onOpenSetup = { showSetup = true },
                                     onOpenTutorial = { showTutorial = true }
@@ -158,6 +163,8 @@ class MainActivity : ComponentActivity() {
         readPermissions()
         val store = SessionStore(this)
         schedule = store.schedule
+        nightOn = store.nightOn
+        bedtime = store.bedtime
         // Alarms vanish on force-stop and permission revoke: re-set on every open.
         Alarms.scheduleDaily(this)
         if (store.takeAlarmLost()) alarmWasLost = true
@@ -315,6 +322,16 @@ class MainActivity : ComponentActivity() {
         }
     } catch (e: IllegalArgumentException) {
         e.message.orEmpty().replaceFirstChar(Char::uppercase) + "."
+    }
+
+    /** Night block on/off and bedtime: saved at once, bedtime alarm moved or cancelled. */
+    private fun saveNight(on: Boolean, at: LocalTime) {
+        val store = SessionStore(this)
+        store.nightOn = on
+        store.bedtime = at
+        nightOn = on
+        bedtime = at
+        Alarms.scheduleDaily(this)
     }
 
     private fun scheduleTestAlarm() {

@@ -125,6 +125,25 @@ class SessionStore(context: Context) {
         putInt(KEY_MINUTES, s.minutes)
     }
 
+    /** Night block switch (Settings). Off by default: existing users see no change. */
+    var nightOn: Boolean
+        get() = prefs.getBoolean(KEY_NIGHT_ON, false)
+        set(v) = prefs.edit(commit = true) { putBoolean(KEY_NIGHT_ON, v) }
+
+    var bedtime: LocalTime
+        get() = runCatching { LocalTime.ofSecondOfDay(prefs.getInt(KEY_BEDTIME, -1).toLong()) }
+            .getOrDefault(DEFAULT_BEDTIME)
+        set(v) = prefs.edit(commit = true) { putInt(KEY_BEDTIME, v.toSecondOfDay()) }
+
+    /** Night ([nightOf]) the last night block started in, or null. */
+    val lastNight: LocalDate?
+        get() = prefs.getLong(KEY_LAST_NIGHT, -1).takeIf { it >= 0 }?.let(LocalDate::ofEpochDay)
+
+    /** commit: on disk before the overlay shows, so a kill cannot block twice in one night. */
+    fun startNight(night: LocalDate) = prefs.edit(commit = true) {
+        putLong(KEY_LAST_NIGHT, night.toEpochDay())
+    }
+
     /** The how-it-works pages were seen (finished or skipped) once. */
     var tutorialSeen: Boolean
         get() = prefs.getBoolean(KEY_TUTORIAL_SEEN, false)
@@ -141,6 +160,10 @@ class SessionStore(context: Context) {
 
     companion object {
         val DEFAULT_SCHEDULE = Schedule(LocalTime.of(6, 0), 30)
+        val DEFAULT_BEDTIME: LocalTime = LocalTime.of(23, 0)
+        private const val KEY_NIGHT_ON = "night_on"
+        private const val KEY_BEDTIME = "bedtime_sec"
+        private const val KEY_LAST_NIGHT = "last_night_epoch_day"
         private const val KEY_ALARM_BOOT = "alarm_set_boot"
         private const val KEY_ALARM_LOST = "alarm_lost"
         private const val KEY_SETUP_AT = "setup_at"

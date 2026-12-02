@@ -23,6 +23,10 @@ phone is yours again, and the app counts the morning toward your streak.
 - **There's a way out.** Tap the exit button 5 times and confirm. The first exit in a
   week only freezes your streak, and you can pick a new time for today's block. A
   second exit that week breaks it, so it's there for real emergencies.
+- **Night block (optional).** Turn it on in Settings and pick a bedtime. Your first
+  unlock after bedtime blocks the phone for 1 hour, ending sooner at your next alarm
+  or before your wake time. A reminder comes 15 minutes before. Exiting a night
+  block is free: nights don't count toward your streak.
 - **Streaks and history.** A calendar of protected mornings, missed ones, and
   the time you got back.
 - **Private by design.** No account, no ads, no tracking. The app has no internet
