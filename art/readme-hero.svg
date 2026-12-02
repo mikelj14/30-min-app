@@ -1,44 +1,92 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 540" width="1280" height="540" role="img" aria-labelledby="t">
-  <title id="t">30-Min: the first 30 minutes are yours. A countdown ring at 24:17 of 30 minutes while the sun rises.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 560" width="1280" height="560" role="img" aria-labelledby="t">
+  <title id="t">30 Min: the first 30 minutes are yours. A phone shows the block screen: 24:17 left, the sun rising over the hills.</title>
   <style>
-    .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
     .sans { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    .sun { animation: rise 6s cubic-bezier(.2,.7,.2,1) both; }
+    .sun { animation: rise 6s cubic-bezier(.23,1,.32,1) both; }
     .glow { animation: dawn 6s ease-out both; }
-    @keyframes rise { from { transform: translateY(44px); } to { transform: translateY(0); } }
+    @keyframes rise { from { transform: translateY(70px); } to { transform: translateY(0); } }
     @keyframes dawn { from { opacity: 0; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .sun, .glow { animation: none; } }
   </style>
   <defs>
-    <radialGradient id="g" cx="930" cy="300" r="460" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#F2B35B" stop-opacity=".16"/>
-      <stop offset=".6" stop-color="#F2B35B" stop-opacity=".03"/>
-      <stop offset="1" stop-color="#F2B35B" stop-opacity="0"/>
+    <!-- Same dawn sky as the app's block screen (Sky.kt) and icon (logo.svg). -->
+    <linearGradient id="dawn" x1="0" y1="0" x2="0" y2="844" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#16234A"/>
+      <stop offset=".38" stop-color="#3B4B86"/>
+      <stop offset=".66" stop-color="#C9798A"/>
+      <stop offset=".8" stop-color="#F6A97A"/>
+      <stop offset="1" stop-color="#FBD0A2"/>
+    </linearGradient>
+    <linearGradient id="iconsky" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset=".18" stop-color="#16234A"/>
+      <stop offset=".42" stop-color="#3B4B86"/>
+      <stop offset=".56" stop-color="#C9798A"/>
+      <stop offset=".66" stop-color="#F6A97A"/>
+    </linearGradient>
+    <radialGradient id="g" cx="1000" cy="420" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF8A65" stop-opacity=".22"/>
+      <stop offset=".6" stop-color="#FF8A65" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#FF8A65" stop-opacity="0"/>
     </radialGradient>
-    <clipPath id="sky"><rect x="840" y="300" width="180" height="58"/></clipPath>
+    <clipPath id="card"><rect width="1280" height="560" rx="28"/></clipPath>
+    <clipPath id="screen"><rect width="390" height="844" rx="50"/></clipPath>
+    <clipPath id="icon"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath>
   </defs>
 
-  <rect width="1280" height="540" rx="28" fill="#14120F"/>
-  <rect class="glow" width="1280" height="540" rx="28" fill="url(#g)"/>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="560" fill="#0D1430"/>
+    <rect class="glow" width="1280" height="560" fill="url(#g)"/>
+    <g fill="#E9EEFA">
+      <circle cx="620" cy="70" r="1.4" opacity=".5"/><circle cx="700" cy="160" r="1" opacity=".35"/>
+      <circle cx="760" cy="48" r="1.2" opacity=".45"/><circle cx="1180" cy="90" r="1.3" opacity=".5"/>
+      <circle cx="1230" cy="210" r="1" opacity=".3"/><circle cx="560" cy="470" r="1.1" opacity=".3"/>
+      <circle cx="660" cy="300" r="1.2" opacity=".35"/><circle cx="1210" cy="400" r="1" opacity=".35"/>
+      <circle cx="480" cy="40" r="1" opacity=".3"/><circle cx="1150" cy="300" r="1.2" opacity=".4"/>
+    </g>
 
-  <!-- countdown ring, as on the block screen: 24:17 left of 30 min -->
-  <circle cx="930" cy="270" r="170" fill="none" stroke="#34302A" stroke-width="20"/>
-  <circle cx="930" cy="270" r="170" fill="none" stroke="#F2B35B" stroke-width="20" stroke-linecap="round"
-          stroke-dasharray="865 1068" transform="rotate(-90 930 270)"/>
-  <text x="930" y="242" text-anchor="middle" class="sans" font-size="72" font-weight="300" fill="#ECE3D6"
-        style="font-variant-numeric: tabular-nums">24:17</text>
-  <text x="930" y="280" text-anchor="middle" class="sans" font-size="21" fill="#A39A8C">of 30 min</text>
+    <!-- Phone: the morning block screen in the app's 390 x 844 design units. -->
+    <g transform="translate(870 52) scale(.667)">
+      <rect x="-14" y="-14" width="418" height="872" rx="62" fill="#050913" stroke="#2A3566" stroke-width="3"/>
+      <g clip-path="url(#screen)">
+        <rect width="390" height="844" fill="url(#dawn)"/>
+        <g class="sun">
+          <circle cx="195" cy="678" r="58" fill="#FFE6C4" fill-opacity=".35"/>
+          <circle cx="195" cy="678" r="40" fill="#FFF1DC"/>
+        </g>
+        <path d="M0,690 C90,660 160,676 230,664 C300,652 350,668 390,660 V844 H0 Z" fill="#7E5C6A"/>
+        <path d="M0,730 C80,712 170,730 250,716 C320,704 360,716 390,712 V844 H0 Z" fill="#1A1633"/>
+        <g class="sans" fill="#FFFFFF">
+          <text x="24" y="80" font-size="15" font-weight="500" opacity=".8">6:42 · 30 min block</text>
+          <circle cx="342" cy="75" r="24" fill="none" stroke="#FFFFFF" stroke-opacity=".45" stroke-width="1.5"/>
+          <path transform="translate(331 64) scale(.0229) translate(0 960)" d="M798-120q-125 0-247-54.5T329-329Q229-429 174.5-551T120-798q0-18 12-30t30-12h162q14 0 25 9.5t13 22.5l26 140q2 16-1 27t-11 19l-97 98q20 37 47.5 71.5T387-386q31 31 65 57.5t72 48.5l94-94q9-9 23.5-13.5T670-390l138 28q14 4 23 14.5t9 23.5v162q0 18-12 30t-30 12ZM241-600l66-66-17-94h-89q5 41 14 81t26 79Zm358 358q39 17 79.5 27t81.5 13v-88l-94-19-67 67Z"/>
+          <text x="195" y="190" text-anchor="middle" font-size="20" font-weight="500" opacity=".9">Good morning</text>
+          <text x="195" y="290" text-anchor="middle" font-size="96" font-weight="300" letter-spacing="-3"
+                style="font-variant-numeric: tabular-nums">24:17</text>
+          <text x="195" y="328" text-anchor="middle" font-size="15" opacity=".75">until your phone is yours, at 7:12</text>
+          <text x="195" y="420" text-anchor="middle" font-size="17" font-weight="500">The sun is still coming up.</text>
+          <text x="195" y="446" text-anchor="middle" font-size="17" font-weight="500">Nothing out there needs you yet.</text>
+        </g>
+      </g>
+    </g>
 
-  <!-- sun rising inside the ring, like the app icon -->
-  <g clip-path="url(#sky)">
-    <circle class="sun" cx="930" cy="358" r="40" fill="#F8D7A6"/>
+    <!-- App icon + name -->
+    <svg x="88" y="72" width="48" height="48" viewBox="18 18 72 72">
+      <g clip-path="url(#icon)">
+        <rect width="108" height="108" fill="url(#iconsky)"/>
+        <circle cx="54" cy="66" r="24" fill="#FFE6C4" fill-opacity=".12"/>
+        <circle cx="54" cy="66" r="19.5" fill="#FFE6C4" fill-opacity=".22"/>
+        <circle cx="54" cy="66" r="15" fill="#FFF1DC"/>
+        <path d="M0,68 C24,62 40,67 58,65 C78,63 92,64 108,61 V108 H0 Z" fill="#7E5C6A"/>
+        <path d="M0,76 C22,72 44,77 66,74 C84,71 96,73 108,71 V108 H0 Z" fill="#1A1633"/>
+      </g>
+    </svg>
+    <text x="150" y="105" class="sans" font-size="26" font-weight="700" fill="#E9EEFA">30 Min</text>
+
+    <!-- Copy -->
+    <text x="88" y="196" class="sans" font-size="16" font-weight="600" letter-spacing="3" fill="#FF8A65">6:42 · PHONE BLOCKED</text>
+    <text x="84" y="276" class="sans" font-size="64" font-weight="700" letter-spacing="-1.5" fill="#E9EEFA">The first 30 minutes</text>
+    <text x="84" y="350" class="sans" font-size="64" font-weight="300" letter-spacing="-1.5" fill="#FFD6C7">are yours.</text>
+    <text x="88" y="414" class="sans" font-size="23" fill="#A7B1CC">An Android app that keeps your phone shut</text>
+    <text x="88" y="446" class="sans" font-size="23" fill="#A7B1CC">while you wake up. The sun rises as the minutes run out.</text>
   </g>
-  <line x1="872" y1="358" x2="988" y2="358" stroke="#F8D7A6" stroke-width="4" stroke-linecap="round"/>
-
-  <!-- copy -->
-  <text x="88" y="168" class="sans" font-size="17" font-weight="600" letter-spacing="3" fill="#F2B35B">06:42 · PHONE BLOCKED</text>
-  <text x="84" y="252" class="serif" font-size="66" fill="#ECE3D6">The first 30 minutes</text>
-  <text x="84" y="330" class="serif" font-size="66" font-style="italic" fill="#F8D7A6">are yours.</text>
-  <text x="88" y="392" class="sans" font-size="23" fill="#A39A8C">An Android app that keeps your phone shut</text>
-  <text x="88" y="424" class="sans" font-size="23" fill="#A39A8C">while you wake up.</text>
 </svg>
