@@ -336,7 +336,13 @@ class BlockerService : Service() {
                 // Focusable + touchable (no NOT_* flags): swallows touches and back key.
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE
-            )
+            ).apply {
+                // Default fits the window between the bars, so the app behind showed in
+                // the strips. Full screen: the sky runs under the bars (content pads itself).
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
         getSystemService(WindowManager::class.java).addView(view, params)
         overlay = view
         overlayParams = params
