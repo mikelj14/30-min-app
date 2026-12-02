@@ -43,11 +43,12 @@ fun Sky(done: Float, night: Boolean, modifier: Modifier) {
     )
     val stars = remember {
         val r = Random(7)
-        // Above and below the text band (design y 280..560): no star reads as a speck on a letter.
+        // Above and below the text band (design y 280..600; the night lines end near 570
+        // on a 891 dp screen): no star reads as a speck on a letter. Below 700 = behind the hill.
         List(40) {
             floatArrayOf(
                 r.nextFloat() * W,
-                if (it < 28) r.nextFloat() * 280f else 560f + r.nextFloat() * 140f,
+                if (it < 28) r.nextFloat() * 280f else 600f + r.nextFloat() * 100f,
                 0.4f + r.nextFloat() * 1.2f,
                 0.2f + r.nextFloat() * 0.6f
             )
