@@ -36,12 +36,15 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
-/** Design 1d: one month of mornings, Monday first, plus that month's totals. */
+/**
+ * Design 1d: one month of mornings, Monday first, plus that month's totals.
+ * [frozen]: days the weekly freeze covered (see [frozenDays]).
+ */
 @Composable
-fun HistoryScreen(days: Map<LocalDate, Outcome>, today: LocalDate) {
+fun HistoryScreen(days: Map<LocalDate, Outcome>, frozen: Set<LocalDate>, today: LocalDate) {
     val current = YearMonth.from(today)
     var month by rememberSaveable { mutableStateOf(current) }
-    val stats = monthStats(month, days, today)
+    val stats = monthStats(month, days, today, frozen)
 
     Column(
         Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
@@ -71,7 +74,7 @@ fun HistoryScreen(days: Map<LocalDate, Outcome>, today: LocalDate) {
             }
         }
 
-        Calendar(month, days, today)
+        Calendar(month, days, frozen, today)
         Legend()
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -88,7 +91,12 @@ fun HistoryScreen(days: Map<LocalDate, Outcome>, today: LocalDate) {
 }
 
 @Composable
-private fun Calendar(month: YearMonth, days: Map<LocalDate, Outcome>, today: LocalDate) {
+private fun Calendar(
+    month: YearMonth,
+    days: Map<LocalDate, Outcome>,
+    frozen: Set<LocalDate>,
+    today: LocalDate
+) {
     val c = MaterialTheme.colorScheme
     val blanks = month.atDay(1).dayOfWeek.value - 1 // Monday = 1
     val cells = List(blanks) { null } + (1..month.lengthOfMonth()).map(month::atDay)
@@ -109,7 +117,7 @@ private fun Calendar(month: YearMonth, days: Map<LocalDate, Outcome>, today: Loc
                 (0 until 7).forEach { i ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         week.getOrNull(i)?.let {
-                            DayCell(it, dayMark(it, days, today), it == today)
+                            DayCell(it, dayMark(it, days, today, frozen), it == today)
                         }
                     }
                 }
@@ -118,7 +126,10 @@ private fun Calendar(month: YearMonth, days: Map<LocalDate, Outcome>, today: Loc
     }
 }
 
-/** 44 dp circle: done = green fill, missed = dashed ring, today = amber ring. */
+/**
+ * 44 dp circle: done = green fill, missed = dashed ring, frozen = frost ring
+ * with a snowflake badge, today = amber ring.
+ */
 @Composable
 private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
     val c = MaterialTheme.colorScheme
@@ -126,7 +137,7 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
     val text = when {
         done && isToday -> c.onTertiary
         done -> c.onTertiaryContainer
-        mark == DayMark.MISSED || isToday -> c.onSurfaceVariant
+        mark == DayMark.MISSED || mark == DayMark.FROZEN || isToday -> c.onSurfaceVariant
         else -> UNTRACKED
     }
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -148,6 +159,12 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
                     )
                 )
 
+                DayMark.FROZEN -> drawCircle(
+                    Frost.copy(alpha = 0.6f),
+                    inner - 0.75.dp.toPx(),
+                    style = Stroke(1.5.dp.toPx())
+                )
+
                 DayMark.NONE -> Unit
             }
             if (isToday) {
@@ -157,6 +174,14 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
                     style = Stroke(ring)
                 )
             }
+        }
+        if (mark == DayMark.FROZEN) {
+            Icon(
+                painterResource(R.drawable.ic_ac_unit),
+                contentDescription = "Frozen",
+                modifier = Modifier.align(Alignment.TopEnd).size(14.dp),
+                tint = Frost
+            )
         }
         Text(
             "${date.dayOfMonth}",
@@ -174,27 +199,40 @@ private fun Legend() {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LegendItem("Completed") { drawCircle(c.tertiaryContainer) }
+        LegendItem("Completed") { Dot { drawCircle(c.tertiaryContainer) } }
         LegendItem("Missed") {
-            drawCircle(
-                c.outline,
-                style = Stroke(
-                    1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f))
+            Dot {
+                drawCircle(
+                    c.outline,
+                    style = Stroke(
+                        1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f))
+                    )
                 )
+            }
+        }
+        LegendItem("Frozen") {
+            Icon(
+                painterResource(R.drawable.ic_ac_unit),
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = Frost
             )
         }
-        LegendItem("Today") { drawCircle(c.primary, style = Stroke(2.dp.toPx())) }
+        LegendItem("Today") { Dot { drawCircle(c.primary, style = Stroke(2.dp.toPx())) } }
     }
 }
 
 @Composable
-private fun LegendItem(label: String, dot: DrawScope.() -> Unit) {
+private fun Dot(draw: DrawScope.() -> Unit) = Canvas(Modifier.size(12.dp), onDraw = draw)
+
+@Composable
+private fun LegendItem(label: String, mark: @Composable () -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Canvas(Modifier.size(12.dp), onDraw = dot)
+        mark()
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,

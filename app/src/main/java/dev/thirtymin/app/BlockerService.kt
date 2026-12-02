@@ -62,6 +62,7 @@ class BlockerService : Service() {
     private var totalMs = 1L
     private var remainingMs by mutableLongStateOf(0L)
     private var streak by mutableStateOf<Int?>(null)
+    private var freezes by mutableStateOf<Int?>(null)
     private var endedEarly by mutableStateOf(false)
     private var completed by mutableStateOf(false)
 
@@ -73,14 +74,14 @@ class BlockerService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    // Set while armed: the window we are waiting in, and the screen/unlock listener.
+    // Set while armed: the schedule we are waiting with, and the screen/unlock listener.
     private var schedule: Schedule? = null
     private var wakeReceiver: BroadcastReceiver? = null
 
-    // Window-end timeout. Listener alarm: lives only in this process, so no
+    // End-of-day timeout. Listener alarm: lives only in this process, so no
     // PendingIntent and nothing left behind once the service is gone.
-    private val windowEnd = AlarmManager.OnAlarmListener {
-        Log.i(TAG, "window over, armed=${overlay == null}")
+    private val dayEnd = AlarmManager.OnAlarmListener {
+        Log.i(TAG, "day over, armed=${overlay == null}")
         if (overlay == null) stopSelf() // a running block finishes on its own timer
     }
 
@@ -125,7 +126,7 @@ class BlockerService : Service() {
             val s = intent.schedule() ?: return stop()
             schedule = s
             listenForWake()
-            stopAtWindowEnd(s)
+            stopAtDayEnd()
             evaluate() // already unlocked and in use -> block now
         } else {
             startBlocking(intent?.getIntExtra(EXTRA_MINUTES, 1) ?: 1)
@@ -157,35 +158,35 @@ class BlockerService : Service() {
     }
 
     /**
-     * Explicit timeout so the service ends at window end even if no screen or
-     * unlock broadcast ever arrives. Exact listener alarms need no PendingIntent;
+     * Explicit timeout so the service ends at midnight even if no screen or
+     * unlock broadcast ever arrives (the block can start any time that day). Exact listener alarms need no PendingIntent;
      * we only get here after an exact alarm fired, so the permission is held.
      * ponytail: plain setExact is deferred while the phone is in Doze; then the
      * service ends at the next maintenance window or SCREEN_ON (evaluate -> STOP),
      * which nobody can see happen late because the screen is off.
      */
-    private fun stopAtWindowEnd(s: Schedule) {
-        val left = Duration.between(LocalDateTime.now(), LocalDate.now().atTime(s.end))
+    private fun stopAtDayEnd() {
+        val left = Duration.between(LocalDateTime.now(), LocalDate.now().plusDays(1).atStartOfDay())
         val am = getSystemService(AlarmManager::class.java)
-        am.cancel(windowEnd) // a second ARM replaces the timeout
+        am.cancel(dayEnd) // a second ARM replaces the timeout
         try {
             am.setExact(
                 AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + left.toMillis().coerceAtLeast(0),
-                "thirtymin:window-end",
-                windowEnd,
+                "thirtymin:day-end",
+                dayEnd,
                 null
             )
         } catch (e: SecurityException) {
             // Permission revoked since the alarm fired: broadcasts still end us via evaluate().
-            Log.w(TAG, "no window-end timeout", e)
+            Log.w(TAG, "no day-end timeout", e)
         }
     }
 
     /**
      * Re-derive the phase from stored facts on every event, so a block that
      * already ran today (even in an earlier process) is never started twice,
-     * and a window that has ended just stops the service.
+     * and a day that has ended just stops the service.
      */
     private fun evaluate(event: String? = "arm") {
         if (overlay != null) return
@@ -225,7 +226,11 @@ class BlockerService : Service() {
         if (schedule != null && minutes >= BLOCK_MINUTES.first) {
             historyDay = today
             val row = SessionRecord(today.toEpochDay(), System.currentTimeMillis(), minutes)
-            HistoryDb.record(this) { start(row) }
+            // New row, or a new block after an exit today: reopen that row.
+            HistoryDb.record(this) {
+                start(row)
+                restart(row.day, row.startedAt, minutes)
+            }
         }
         try {
             showOverlay(minutes * 60_000L)
@@ -252,6 +257,7 @@ class BlockerService : Service() {
                             remainingMs,
                             totalMs,
                             streak,
+                            freezes,
                             endedEarly,
                             completed,
                             ::exitEarly,
@@ -286,12 +292,16 @@ class BlockerService : Service() {
             }.start()
     }
 
-    /** Streak for the exit warning. Read in the background; failure = no number shown. */
+    /**
+     * Streak and freezes left, for the exit warning. Read in the background;
+     * failure = no number shown.
+     */
     private fun loadStreak(owner: OverlayOwner) = owner.lifecycleScope.launch {
-        streak = runCatching {
-            val days = HistoryDb.get(this@BlockerService).sessions().outcomes().first()
-            currentStreak(days, LocalDate.now())
-        }.getOrNull()
+        runCatching {
+            val rows = HistoryDb.get(this@BlockerService).sessions().safeAll().first()
+            streak = currentStreak(rows.outcomeMap(), LocalDate.now())
+            freezes = freezesLeft(rows, LocalDate.now())
+        }
     }
 
     /** Confirmed in the exit card: say goodbye briefly, then end (fail open). */
@@ -322,6 +332,9 @@ class BlockerService : Service() {
         if (endedAs != null) return
         endedAs = outcome
         val day = historyDay ?: return // manual or short block: not recorded
+        // Lets the user pick a new time for today on the Today screen. Only a
+        // recorded morning: a debug block must not reopen a finished day.
+        if (outcome == Outcome.QUIT) SessionStore(this).markQuit(day)
         val at = System.currentTimeMillis()
         HistoryDb.record(this) { finish(day.toEpochDay(), outcome, at) }
     }
@@ -409,7 +422,7 @@ class BlockerService : Service() {
         timer?.cancel()
         wakeReceiver?.let(::unregisterReceiver)
         wakeReceiver = null
-        getSystemService(AlarmManager::class.java).cancel(windowEnd)
+        getSystemService(AlarmManager::class.java).cancel(dayEnd)
         handler.removeCallbacksAndMessages(null)
         // Not attached during a phone pass; removeView would throw.
         overlay?.takeIf { it.isAttachedToWindow }?.let {

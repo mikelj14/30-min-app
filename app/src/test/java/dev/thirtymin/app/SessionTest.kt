@@ -9,7 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SessionTest {
-    private val schedule = Schedule(LocalTime.of(6, 0), LocalTime.of(9, 0), 30)
+    private val six = LocalTime.of(6, 0)
+    private val schedule = Schedule(six, 30)
     private val day = LocalDate.of(2026, 11, 18)
 
     private fun at(h: Int, m: Int = 0) = day.atTime(h, m)
@@ -21,11 +22,11 @@ class SessionTest {
         nowElapsed: Long = 1_000
     ) = phase(now, nowElapsed, schedule, lastStart, activeUntil)
 
-    @Test fun beforeWindowIsIdle() = assertEquals(Phase.IDLE, phaseAt(at(5, 59)))
+    @Test fun beforeWakeTimeIsIdle() = assertEquals(Phase.IDLE, phaseAt(at(5, 59)))
 
-    @Test fun windowStartIsArmed() = assertEquals(Phase.ARMED, phaseAt(at(6)))
+    @Test fun wakeTimeIsArmed() = assertEquals(Phase.ARMED, phaseAt(at(6)))
 
-    @Test fun windowEndIsIdle() = assertEquals(Phase.IDLE, phaseAt(at(9)))
+    @Test fun lateUnlockSameDayIsStillArmed() = assertEquals(Phase.ARMED, phaseAt(at(23, 59)))
 
     @Test fun blockedTodayIsDone() = assertEquals(Phase.DONE, phaseAt(at(7), lastStart = day))
 
@@ -63,51 +64,55 @@ class SessionTest {
         assertEquals(ArmAction.STOP, armAction(it, interactive = true, keyguardLocked = false))
     }
 
-    @Test fun staleAlarmAfterWindowStops() {
-        val p = phaseAt(at(9, 30)) // alarm delivered late, window 06:00-09:00 over
-        assertEquals(ArmAction.STOP, armAction(p, interactive = true, keyguardLocked = false))
+    @Test fun lateAlarmStillBlocks() {
+        val p = phaseAt(at(9, 30)) // alarm delivered late (Doze): the day is still open
+        assertEquals(ArmAction.BLOCK, armAction(p, interactive = true, keyguardLocked = false))
     }
 
     @Test fun nextAlarmUsesCalendarNotPlus24hAcrossDst() {
         // Europe/London springs forward 2026-03-29 01:00 -> 02:00: that day is 23h long.
         val london = ZoneId.of("Europe/London")
         val now = LocalDate.of(2026, 3, 28).atTime(6, 0).atZone(london)
-        val next = nextAlarmAt(now, schedule)
+        val next = nextAlarmAt(now, six, six)
         assertEquals(LocalDate.of(2026, 3, 29).atTime(6, 0), next.toLocalDateTime())
         assertEquals(Duration.ofHours(23), Duration.between(now, next))
     }
 
     @Test fun nextAlarmTodayWhenBeforeStart() = assertEquals(
         at(6),
-        nextWindowStart(at(5), schedule)
+        nextStart(at(5), six, six)
     )
 
     @Test fun nextAlarmTomorrowWhenAtOrPastStart() {
-        assertEquals(at(6).plusDays(1), nextWindowStart(at(6), schedule))
-        assertEquals(at(6).plusDays(1), nextWindowStart(at(23), schedule))
+        assertEquals(at(6).plusDays(1), nextStart(at(6), six, six))
+        assertEquals(at(6).plusDays(1), nextStart(at(23), six, six))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun backwardsWindowRejected() {
-        Schedule(LocalTime.of(9, 0), LocalTime.of(6, 0), 30)
+    @Test fun nextAlarmUsesTimePickedForToday() {
+        // Picked 09:00 today: alarm at 09:00, then back to the daily 06:00.
+        val nine = LocalTime.of(9, 0)
+        assertEquals(at(9), nextStart(at(7), nine, six))
+        assertEquals(at(6).plusDays(1), nextStart(at(9), nine, six))
     }
 
-    @Test fun beforeWindowEndIsArmed() = assertEquals(Phase.ARMED, phaseAt(at(8, 59)))
-
-    @Test(expected = IllegalArgumentException::class)
-    fun windowShorterThanBlockRejected() {
-        Schedule(LocalTime.of(6, 0), LocalTime.of(6, 20), 30)
+    @Test fun pickTodayBeforeBlockOrAfterExitOnly() {
+        assertEquals(true, canPickToday(day, lastStart = null, quitDay = null, running = false))
+        assertEquals(true, canPickToday(day, day.minusDays(1), quitDay = null, running = false))
+        // Exited today: may try again.
+        assertEquals(true, canPickToday(day, lastStart = day, quitDay = day, running = false))
+        // Finished today, or still running: no.
+        assertEquals(false, canPickToday(day, lastStart = day, quitDay = null, running = false))
+        assertEquals(false, canPickToday(day, lastStart = day, quitDay = day, running = true))
+        // An exit on an earlier day does not reopen today.
+        assertEquals(false, canPickToday(day, day, day.minusDays(1), running = false))
     }
-
-    @Test fun windowEqualToBlockAllowed() =
-        assertEquals(30, Schedule(LocalTime.of(6, 0), LocalTime.of(6, 30), 30).minutes)
 
     @Test fun userBlockLimits() {
-        val (s, e) = LocalTime.of(6, 0) to LocalTime.of(10, 0)
-        assertEquals(5, userSchedule(s, e, 5).minutes)
-        assertEquals(120, userSchedule(s, e, 120).minutes)
+        val s = LocalTime.of(6, 0)
+        assertEquals(5, userSchedule(s, 5).minutes)
+        assertEquals(120, userSchedule(s, 120).minutes)
         for (bad in listOf(0, 4, 121)) {
-            val err = runCatching { userSchedule(s, e, bad) }.exceptionOrNull()
+            val err = runCatching { userSchedule(s, bad) }.exceptionOrNull()
             assertEquals("minutes=$bad", "block must be 5-120 minutes", err?.message)
         }
     }
@@ -138,4 +143,21 @@ class SessionTest {
         assertEquals(false, alarmLost(true, setBoot = null, boot = 61, pending = false))
         assertEquals(false, alarmLost(false, setBoot = 61, boot = 61, pending = false))
     }
+
+    @Test fun setupDayAfterWakeTimeSkipsAutomaticBlock() {
+        // Set up at 14:00, wake time 06:00: no automatic block that day (reboot at 18:00 too).
+        assertEquals(true, setupDaySkip(at(18), setupAt = at(14), start = six))
+        // Next day: normal.
+        assertEquals(false, setupDaySkip(at(7).plusDays(1), setupAt = at(14), start = six))
+    }
+
+    @Test fun setupBeforeWakeTimeBlocksToday() =
+        assertEquals(false, setupDaySkip(at(6), setupAt = at(5, 30), start = six))
+
+    @Test fun setupDayLaterPickedTimeStillBlocks() =
+        // Set up 14:00, picked 15:00 for today: the 15:00 alarm may block.
+        assertEquals(false, setupDaySkip(at(15), setupAt = at(14), start = LocalTime.of(15, 0)))
+
+    @Test fun existingUsersNeverSkip() =
+        assertEquals(false, setupDaySkip(at(18), setupAt = null, start = six))
 }

@@ -95,3 +95,6 @@ private val Shape =
 @Composable
 fun ThirtyMinTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = Colors, typography = Type, shapes = Shape, content = content)
+
+// Frozen days (weekly streak freeze): icy blue, apart from the warm palette.
+val Frost = Color(0xFF9CC5E0)

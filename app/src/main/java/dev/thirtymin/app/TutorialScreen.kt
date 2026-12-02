@@ -172,8 +172,8 @@ private fun UnlockPage(s: Schedule) {
 
     Page(
         "Your first unlock starts it",
-        "Unlock between $start and ${s.end.format(fmt)} and the next ${s.minutes} minutes " +
-            "stay quiet. Outside that window, nothing happens.",
+        "Your first unlock from $start on starts ${s.minutes} quiet minutes. " +
+            "Before $start, nothing happens. Up early? Pick a time for today on Today.",
         when (state) {
             0 -> "Tap the ring to unlock"
             1 -> "Blocked until $free"
@@ -279,8 +279,8 @@ private fun ExitPage() {
     val reached = taps >= EXIT_TAPS
     Page(
         "For real emergencies",
-        "Tap Emergency exit five times, then confirm. It ends the block and your streak " +
-            "starts over, so it never happens by accident.",
+        "Tap Emergency exit five times, then confirm. Once a week it only freezes your " +
+            "streak and you can pick a new time for today. A second exit that week starts it over.",
         when {
             reached -> "That's it. Next comes a confirm card"
             taps > 0 -> "Keep going. A 3 second pause starts over"
@@ -309,8 +309,8 @@ private fun StreakPage() {
     var missed by remember { mutableStateOf(false) }
     Page(
         "Mornings add up",
-        "Each finished block adds one to your streak. Ending early or skipping a morning " +
-            "starts it over. History shows every month.",
+        "Each finished block adds one to your streak. Skipping a morning, or a second " +
+            "exit in a week, starts it over. History shows every month.",
         when {
             missed -> "Missed a day: the streak starts over"
             done == 0 -> "Tap the week to finish a morning"
