@@ -1,5 +1,6 @@
 package dev.thirtymin.app
 
+import android.app.UiModeManager
 import android.content.Context
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.os.SystemClock
@@ -125,6 +126,11 @@ class SessionStore(context: Context) {
         putInt(KEY_MINUTES, s.minutes)
     }
 
+    /** App theme: UiModeManager.MODE_NIGHT_AUTO / _NO / _YES. Shown in Settings. */
+    var theme: Int
+        get() = prefs.getInt(KEY_THEME, UiModeManager.MODE_NIGHT_AUTO)
+        set(v) = prefs.edit(commit = true) { putInt(KEY_THEME, v) }
+
     /** Night block switch (Settings). Off by default: existing users see no change. */
     var nightOn: Boolean
         get() = prefs.getBoolean(KEY_NIGHT_ON, false)
@@ -162,6 +168,7 @@ class SessionStore(context: Context) {
         val DEFAULT_SCHEDULE = Schedule(LocalTime.of(6, 0), 30)
         val DEFAULT_BEDTIME: LocalTime = LocalTime.of(23, 0)
         private const val KEY_NIGHT_ON = "night_on"
+        private const val KEY_THEME = "theme"
         private const val KEY_BEDTIME = "bedtime_sec"
         private const val KEY_LAST_NIGHT = "last_night_epoch_day"
         private const val KEY_ALARM_BOOT = "alarm_set_boot"

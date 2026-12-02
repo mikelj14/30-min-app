@@ -2,6 +2,7 @@ package dev.thirtymin.app
 
 import android.os.Handler
 import android.os.Looper
+import android.text.format.DateFormat
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -9,10 +10,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,13 +23,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -34,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Recomposer
@@ -45,18 +52,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -66,6 +77,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -118,7 +130,8 @@ class OverlayOwner : SavedStateRegistryOwner {
 }
 
 /**
- * Design 1b. All state lives in [BlockerService]; this only draws it.
+ * Design 1b; the running block is [DaybreakBlock]. All state lives in
+ * [BlockerService]; this only draws it.
  * @param streak current streak before today, null while loading or unreadable.
  * @param freezes weekly freezes left before this block's exit, null while loading or unreadable.
  * @param night the night block: own words, and an exit that costs nothing.
@@ -136,7 +149,10 @@ fun BlockScreen(
     onPhone: () -> Unit,
     onContinue: () -> Unit
 ) {
-    var taps by rememberExitTaps()
+    if (!endedEarly && !completed) {
+        DaybreakBlock(remainingMs, totalMs, streak, freezes, night, onExit, onPhone)
+        return
+    }
     val c = MaterialTheme.colorScheme
 
     // Surface sets the content color (onBackground); bare Text outside one is black.
@@ -159,67 +175,155 @@ fun BlockScreen(
                 )
                 return@Box
             }
-            if (completed) {
-                CompleteScreen(totalMs / 60_000, streak, onContinue)
-                return@Box
+            if (completed) CompleteScreen(totalMs / 60_000, streak, onContinue)
+        }
+    }
+}
+
+/**
+ * Daybreak design (redesign canvas A), in both Morning and Night: the sun rises, or at
+ * night the moon sets,
+ * as the block runs. Positions follow the 390 x 844 mock, scaled to the screen.
+ */
+@Composable
+private fun DaybreakBlock(
+    remainingMs: Long,
+    totalMs: Long,
+    streak: Int?,
+    freezes: Int?,
+    night: Boolean,
+    onExit: () -> Unit,
+    onPhone: () -> Unit
+) {
+    var taps by rememberExitTaps()
+    val clock = DateFormat.getTimeFormat(LocalContext.current)
+    // Anchored once per block: recomputing each tick could flicker a minute at the boundary.
+    val startMs = remember(totalMs) { System.currentTimeMillis() - (totalMs - remainingMs) }
+    val started = clock.format(Date(startMs))
+    val free = clock.format(Date(startMs + totalMs))
+    val ink = if (night) Color(0xFFE9EEFA) else Color.White
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        fun y(design: Int) = maxHeight * (design / 844f)
+        Sky(1f - remainingMs.toFloat() / totalMs, night, Modifier.fillMaxSize())
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = 12.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "$started · " + if (night) "night block" else "${totalMs / 60_000} min block",
+                    Modifier.weight(1f).alpha(if (night) 0.7f else 0.8f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                DaybreakPhone(ink, onPhone)
             }
-            PhoneButton(onPhone, Modifier.align(Alignment.TopEnd).padding(12.dp))
 
             Column(
-                Modifier.fillMaxSize().padding(24.dp),
+                Modifier.fillMaxWidth().padding(top = y(if (night) 300 else 150)),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     if (night) "Good night" else "Good morning",
-                    style = MaterialTheme.typography.headlineLarge
+                    Modifier.alpha(if (night) 0.85f else 0.9f),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(32.dp))
-                Box(contentAlignment = Alignment.Center) {
-                    CountdownRing(remainingMs.toFloat() / totalMs, 288.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        // Round up: never show 0:00 while still blocked.
-                        val s = (remainingMs + 999) / 1_000
-                        Text(
-                            "%d:%02d".format(s / 60, s % 60),
-                            style = MaterialTheme.typography.displayMedium
-                        )
-                        Text(
-                            "of ${totalMs / 60_000} min",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = c.onSurfaceVariant
-                        )
-                    }
-                }
-                Spacer(Modifier.height(32.dp))
+                // Round up: never show 0:00 while still blocked.
+                val s = (remainingMs + 999) / 1_000
                 Text(
-                    if (night) {
-                        "Put the phone down. Everything else can wait until tomorrow."
-                    } else {
-                        "Let the day arrive slowly. Everything else can wait."
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = c.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                    "%d:%02d".format(s / 60, s % 60),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = 96.sp,
+                        lineHeight = 96.sp,
+                        letterSpacing = (-3).sp
+                    )
+                )
+                Text(
+                    if (night) "the moon sets at $free" else "until your phone is yours, at $free",
+                    Modifier.alpha(if (night) 0.65f else 0.75f),
+                    fontSize = 15.sp
                 )
             }
 
-            EmergencyExit(
-                taps,
-                onTap = { if (taps < EXIT_TAPS) taps++ },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+            Text(
+                if (night) {
+                    "Put the phone down.\nTomorrow can wait until tomorrow."
+                } else {
+                    "The sun is still coming up.\nNothing out there needs you yet."
+                },
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 40.dp, end = 40.dp, top = y(if (night) 520 else 400))
+                    .alpha(if (night) 0.8f else 1f),
+                fontSize = 17.sp,
+                lineHeight = 25.sp,
+                fontWeight = if (night) FontWeight.Normal else FontWeight.Medium,
+                textAlign = TextAlign.Center
             )
 
-            if (taps >= EXIT_TAPS) {
-                ExitConfirm(
-                    if (night) "tonight's" else "this morning's",
-                    // Night exits are not counted: no streak or freeze to warn about.
-                    if (night) "" else exitWarning(streak, freezes),
-                    onEnd = onExit,
-                    onKeep = { taps = 0 }
+            Column(
+                Modifier.align(
+                    Alignment.BottomCenter
+                ).navigationBarsPadding().padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    Modifier
+                        .height(48.dp)
+                        .border(1.dp, ink.copy(alpha = if (night) 0.3f else 0.4f), CircleShape)
+                        .clip(CircleShape)
+                        .clickable { if (taps < EXIT_TAPS) taps++ }
+                        .padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Emergency exit", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    when {
+                        taps in 1 until EXIT_TAPS -> "Tap ${EXIT_TAPS - taps} more"
+                        night -> "Free at night: no streak lost"
+                        else -> "Tap $EXIT_TAPS times"
+                    },
+                    Modifier.alpha(if (night) 0.55f else 0.6f),
+                    fontSize = 13.sp
                 )
             }
         }
+
+        if (taps >= EXIT_TAPS) {
+            ExitConfirm(
+                if (night) "tonight's" else "this morning's",
+                // Night exits are not counted: no streak or freeze to warn about.
+                if (night) "" else exitWarning(streak, freezes),
+                onEnd = onExit,
+                onKeep = { taps = 0 }
+            )
+        }
+    }
+}
+
+/** Daybreak phone pass: outlined circle, long press only (a stray tap cannot hide the block). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DaybreakPhone(ink: Color, onPhone: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .border(1.dp, ink.copy(alpha = 0.45f), CircleShape)
+            .clip(CircleShape)
+            .combinedClickable(onClick = {}, onLongClick = onPhone)
+            .semantics { contentDescription = "Phone. Touch and hold to make a call." },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(R.drawable.ic_call), null, Modifier.size(22.dp), tint = ink)
     }
 }
 

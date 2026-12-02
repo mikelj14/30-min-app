@@ -3,6 +3,7 @@ package dev.thirtymin.app
 import android.Manifest
 import android.app.AlarmManager
 import android.app.AppOpsManager
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
@@ -23,6 +24,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var canSeeUsage by mutableStateOf(false)
     private var schedule by mutableStateOf(SessionStore.DEFAULT_SCHEDULE)
     private var nightOn by mutableStateOf(false)
+    private var appTheme by mutableIntStateOf(UiModeManager.MODE_NIGHT_AUTO)
     private var bedtime by mutableStateOf(SessionStore.DEFAULT_BEDTIME)
     private var showSetup by mutableStateOf(false)
     private var showTutorial by mutableStateOf(false)
@@ -121,7 +124,15 @@ class MainActivity : ComponentActivity() {
                         Column(
                             Modifier
                                 .fillMaxSize()
-                                .padding(insets)
+                                // Today's sky band runs up behind the status bar itself.
+                                // ponytail: drops side insets too; fine in portrait (they are 0).
+                                .padding(
+                                    if (!showSetup && tab == Tab.TODAY) {
+                                        PaddingValues(bottom = insets.calculateBottomPadding())
+                                    } else {
+                                        insets
+                                    }
+                                )
                                 .verticalScroll(rememberScrollState())
                         ) {
                             when {
@@ -146,6 +157,8 @@ class MainActivity : ComponentActivity() {
                                     nightOn,
                                     bedtime,
                                     ::saveNight,
+                                    appTheme,
+                                    ::saveTheme,
                                     setupSummary(),
                                     onOpenSetup = { showSetup = true },
                                     onOpenTutorial = { showTutorial = true }
@@ -164,6 +177,7 @@ class MainActivity : ComponentActivity() {
         val store = SessionStore(this)
         schedule = store.schedule
         nightOn = store.nightOn
+        appTheme = store.theme
         bedtime = store.bedtime
         // Alarms vanish on force-stop and permission revoke: re-set on every open.
         Alarms.scheduleDaily(this)
@@ -284,7 +298,15 @@ class MainActivity : ComponentActivity() {
                 exited = store.quitDay == date
             )
         }
-        HomeScreen(rows, LocalDateTime.now(), schedule, today, openHistory, ::pickToday) {
+        HomeScreen(
+            rows,
+            LocalDateTime.now(),
+            schedule,
+            today,
+            openHistory,
+            ::pickToday,
+            bedtime.takeIf { nightOn }
+        ) {
             if (alarmWasLost) LostAlarmCard { showSetup = true }
             // Test tools, not mornings: debug builds only (BuildConfig.DEBUG is a
             // compile-time false in release, so these are stripped there).
@@ -332,6 +354,17 @@ class MainActivity : ComponentActivity() {
         nightOn = on
         bedtime = at
         Alarms.scheduleDaily(this)
+    }
+
+    /**
+     * Auto / Light / Dark. The system keeps this per app (also across reboots) and
+     * applies it to resources and Configuration, so values-night and
+     * isSystemInDarkTheme() follow it; the activity restarts to redraw.
+     */
+    private fun saveTheme(mode: Int) {
+        SessionStore(this).theme = mode
+        appTheme = mode
+        getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
 
     private fun scheduleTestAlarm() {
