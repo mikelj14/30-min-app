@@ -16,7 +16,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.CountDownTimer
 import android.os.Handler
 import android.os.IBinder
@@ -28,6 +30,7 @@ import android.telecom.TelecomManager
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import androidx.annotation.RawRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -365,6 +368,8 @@ class BlockerService : Service() {
         if (endedAs != null) return
         close(Outcome.QUIT)
         endedEarly = true
+        // Freeze used (morning, a freeze was left): the streak survives, say so.
+        if (!night && (freezes ?: 0) > 0) playSound(this, R.raw.freeze)
         handler.postDelayed({ stopSelf() }, GOODBYE_MS)
     }
 
@@ -381,6 +386,7 @@ class BlockerService : Service() {
             return
         }
         completed = true
+        playSound(this, R.raw.success)
         handler.postDelayed({ stopSelf() }, COMPLETE_MS)
     }
 
@@ -515,5 +521,31 @@ class BlockerService : Service() {
         private const val TAG = "BlockerService"
         private const val CHANNEL_ID = "block"
         private const val NOTIFICATION_ID = 1
+    }
+}
+
+// Held here so the garbage collector cannot cut a sound off after the service stops.
+private var sound: MediaPlayer? = null
+
+/**
+ * One short app sound on the notification stream: silent when the phone is on
+ * silent or vibrate, and follows the notification volume. Fails quietly.
+ */
+fun playSound(context: Context, @RawRes res: Int) {
+    sound?.release()
+    sound = MediaPlayer.create(
+        context.applicationContext,
+        res,
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(),
+        AudioManager.AUDIO_SESSION_ID_GENERATE
+    )?.apply {
+        setOnCompletionListener {
+            it.release()
+            if (sound === it) sound = null
+        }
+        start()
     }
 }

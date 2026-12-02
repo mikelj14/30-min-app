@@ -8,9 +8,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
+import androidx.core.net.toUri
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -78,12 +80,22 @@ object Alarms {
         if (!store.nightOn) return
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return
+        // A channel's sound is fixed once created: the chime got a new channel id.
+        nm.deleteNotificationChannel(OLD_NIGHT_CHANNEL)
         nm.createNotificationChannel(
             NotificationChannel(
                 NIGHT_CHANNEL,
                 "Night block reminder",
                 NotificationManager.IMPORTANCE_DEFAULT
-            )
+            ).apply {
+                setSound(
+                    "android.resource://${context.packageName}/${R.raw.night_chime}".toUri(),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
         )
         val open =
             PendingIntent.getActivity(
@@ -240,7 +252,8 @@ object Alarms {
         else -> 0
     }
 
-    private const val NIGHT_CHANNEL = "night_soon"
+    private const val NIGHT_CHANNEL = "night_chime"
+    private const val OLD_NIGHT_CHANNEL = "night_soon" // before the chime; deleted
     private const val NIGHT_NOTIFICATION_ID = 2 // BlockerService uses 1
 
     /** Returns false (fail open, no auto block) when exact alarms are not allowed. */
