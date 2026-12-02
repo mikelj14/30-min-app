@@ -160,4 +160,33 @@ class SessionTest {
 
     @Test fun existingUsersNeverSkip() =
         assertEquals(false, setupDaySkip(at(18), setupAt = null, start = six))
+
+    private val eleven = LocalTime.of(23, 0)
+
+    @Test fun nightRunsFromBedtimeToWake() {
+        assertEquals(null, nightOf(at(22, 59), eleven, six))
+        assertEquals(day, nightOf(at(23), eleven, six))
+        assertEquals(day, nightOf(day.plusDays(1).atTime(5, 59), eleven, six))
+        assertEquals(null, nightOf(day.plusDays(1).atTime(6, 0), eleven, six))
+    }
+
+    @Test fun bedtimeAfterMidnightIsSameDayNight() {
+        val half = LocalTime.of(0, 30)
+        assertEquals(day, nightOf(at(0, 30), half, six))
+        assertEquals(null, nightOf(at(23), half, six))
+    }
+
+    @Test fun nightBlocksOncePerNight() {
+        assertEquals(true, nightArmed(at(23, 30), eleven, six, day.minusDays(1)))
+        assertEquals(false, nightArmed(day.plusDays(1).atTime(2, 0), eleven, six, day))
+    }
+
+    @Test fun nightBlockIsAnHourUnlessCutShort() {
+        val morning = day.plusDays(1).atTime(6, 0)
+        assertEquals(day.plusDays(1).atTime(0, 0), nightBlockEnd(at(23), morning, null))
+        assertEquals(at(23, 20), nightBlockEnd(at(23), morning, at(23, 20)))
+        assertEquals(day.plusDays(1).atTime(0, 0), nightBlockEnd(at(23), morning, at(22)))
+        val early = day.plusDays(1).atTime(5, 30)
+        assertEquals(day.plusDays(1).atTime(5, 59), nightBlockEnd(early, morning, null))
+    }
 }

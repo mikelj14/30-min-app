@@ -135,3 +135,42 @@ fun passReturns(
  */
 fun alarmLost(canSchedule: Boolean, setBoot: Int?, boot: Int, pending: Boolean): Boolean =
     canSchedule && setBoot == boot && !pending
+
+/** Night block length: the first unlock after bedtime starts one hour. */
+const val NIGHT_MINUTES = 60
+
+/**
+ * The night [now] falls in, named by the date bedtime was on, or null outside
+ * any night. A night runs from [bedtime] to the next [wake] time after it.
+ */
+fun nightOf(now: LocalDateTime, bedtime: LocalTime, wake: LocalTime): LocalDate? {
+    val started = now.toLocalTime() >= bedtime
+    val day = if (started) now.toLocalDate() else now.toLocalDate().minusDays(1)
+    val start = day.atTime(bedtime)
+    val end = day.atTime(wake).let { if (it <= start) it.plusDays(1) else it }
+    return day.takeIf { now < end }
+}
+
+/** Night block may start: inside a night that has not had its block yet. */
+fun nightArmed(
+    now: LocalDateTime,
+    bedtime: LocalTime,
+    wake: LocalTime,
+    lastNight: LocalDate?
+): Boolean = nightOf(now, bedtime, wake).let { it != null && it != lastNight }
+
+/**
+ * End of a night block started [now]: one hour, cut short by the user's next
+ * alarm clock ([alarm], null = none) and by the next [morning] alarm. Ends a
+ * minute before the morning, so the morning alarm never meets a running night
+ * block (it would be dropped, and today's morning lost).
+ */
+fun nightBlockEnd(
+    now: LocalDateTime,
+    morning: LocalDateTime,
+    alarm: LocalDateTime?
+): LocalDateTime {
+    val hourLater = now.plusMinutes(NIGHT_MINUTES.toLong())
+    val alarmAhead = alarm?.takeIf { it > now }
+    return listOfNotNull(hourLater, morning.minusMinutes(1), alarmAhead).min()
+}

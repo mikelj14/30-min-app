@@ -121,6 +121,7 @@ class OverlayOwner : SavedStateRegistryOwner {
  * Design 1b. All state lives in [BlockerService]; this only draws it.
  * @param streak current streak before today, null while loading or unreadable.
  * @param freezes weekly freezes left before this block's exit, null while loading or unreadable.
+ * @param night the night block: own words, and an exit that costs nothing.
  */
 @Composable
 fun BlockScreen(
@@ -130,6 +131,7 @@ fun BlockScreen(
     freezes: Int?,
     endedEarly: Boolean,
     completed: Boolean,
+    night: Boolean,
     onExit: () -> Unit,
     onPhone: () -> Unit,
     onContinue: () -> Unit
@@ -142,7 +144,9 @@ fun BlockScreen(
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             if (endedEarly) {
                 Text(
-                    if (freezes != null && freezes > 0) {
+                    if (night) {
+                        "Night block ended. Sleep well."
+                    } else if (freezes != null && freezes > 0) {
                         "Block ended. Today is frozen, so your streak is safe. " +
                             "Open 30-Min to pick a new time for today."
                     } else {
@@ -166,7 +170,10 @@ fun BlockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text("Good morning", style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    if (night) "Good night" else "Good morning",
+                    style = MaterialTheme.typography.headlineLarge
+                )
                 Spacer(Modifier.height(32.dp))
                 Box(contentAlignment = Alignment.Center) {
                     CountdownRing(remainingMs.toFloat() / totalMs, 288.dp)
@@ -186,7 +193,11 @@ fun BlockScreen(
                 }
                 Spacer(Modifier.height(32.dp))
                 Text(
-                    "Let the day arrive slowly. Everything else can wait.",
+                    if (night) {
+                        "Put the phone down. Everything else can wait until tomorrow."
+                    } else {
+                        "Let the day arrive slowly. Everything else can wait."
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = c.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -201,7 +212,9 @@ fun BlockScreen(
 
             if (taps >= EXIT_TAPS) {
                 ExitConfirm(
-                    exitWarning(streak, freezes),
+                    if (night) "tonight's" else "this morning's",
+                    // Night exits are not counted: no streak or freeze to warn about.
+                    if (night) "" else exitWarning(streak, freezes),
                     onEnd = onExit,
                     onKeep = { taps = 0 }
                 )
@@ -301,7 +314,7 @@ private fun Tile(value: String, suffix: String, label: String, modifier: Modifie
  * which a service overlay has no token for.
  */
 @Composable
-private fun ExitConfirm(warning: String, onEnd: () -> Unit, onKeep: () -> Unit) {
+private fun ExitConfirm(whose: String, warning: String, onEnd: () -> Unit, onKeep: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
         Modifier.fillMaxSize().background(c.scrim.copy(alpha = 0.6f))
@@ -315,7 +328,7 @@ private fun ExitConfirm(warning: String, onEnd: () -> Unit, onKeep: () -> Unit) 
             color = c.surfaceContainerHigh
         ) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("End this morning's block?", style = MaterialTheme.typography.titleLarge)
+                Text("End $whose block?", style = MaterialTheme.typography.titleLarge)
                 Text(
                     warning + "Calls never need an exit: hold the Phone button.",
                     style = MaterialTheme.typography.bodyMedium,

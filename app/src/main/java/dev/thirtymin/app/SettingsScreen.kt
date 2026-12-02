@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -25,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -64,6 +67,9 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     saved: Schedule,
     onSave: (LocalTime, Int) -> String?,
+    nightOn: Boolean,
+    bedtime: LocalTime,
+    onNight: (Boolean, LocalTime) -> Unit,
     setupSummary: String,
     onOpenSetup: () -> Unit,
     onOpenTutorial: () -> Unit
@@ -71,6 +77,7 @@ fun SettingsScreen(
     var start by remember(saved) { mutableStateOf(saved.start) }
     var minutes by remember(saved) { mutableFloatStateOf(saved.minutes.toFloat()) }
     var picking by remember { mutableStateOf(false) }
+    var pickingBedtime by remember { mutableStateOf(false) }
     // null = nothing to say yet; error = shown in the error color.
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
@@ -140,6 +147,35 @@ fun SettingsScreen(
             }
         }
 
+        Section("Night block") {
+            Card {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(nightOn, role = Role.Switch) { onNight(it, bedtime) }
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Block 1 hour at bedtime",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Switch(nightOn, onCheckedChange = null)
+                }
+            }
+            if (nightOn) {
+                TimeTile("Bedtime", bedtime.format(timeFormat), Modifier.fillMaxWidth()) {
+                    pickingBedtime = true
+                }
+            }
+            Hint(
+                "Your first unlock after bedtime blocks the phone for 1 hour. It ends sooner at " +
+                    "your next alarm or before your wake time. A reminder comes 15 min before. " +
+                    "Exiting is free: nights are not in your streak."
+            )
+        }
+
         message?.let {
             val c = MaterialTheme.colorScheme
             Text(
@@ -187,6 +223,19 @@ fun SettingsScreen(
         }
         // Friends quote this in bug reports (GitHub issue form asks for it).
         Hint("Version ${BuildConfig.VERSION_NAME}")
+    }
+
+    if (pickingBedtime) {
+        TimeSheet(
+            title = "Bedtime",
+            initial = bedtime,
+            is24h = is24h,
+            onDismiss = { pickingBedtime = false },
+            onPick = {
+                pickingBedtime = false
+                onNight(true, it)
+            }
+        )
     }
 
     if (picking) {

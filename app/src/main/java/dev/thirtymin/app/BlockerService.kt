@@ -37,8 +37,11 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -75,7 +78,9 @@ class BlockerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     // Set while armed: the schedule we are waiting with, and the screen/unlock listener.
+    // night: armed for (or showing) the night block; schedule.start is then the bedtime.
     private var schedule: Schedule? = null
+    private var night = false
     private var wakeReceiver: BroadcastReceiver? = null
 
     // End-of-day timeout. Listener alarm: lives only in this process, so no
@@ -111,10 +116,18 @@ class BlockerService : Service() {
         if (overlay != null) return START_NOT_STICKY // already blocking
 
         val arming = intent?.action == ACTION_ARM
+        // ponytail: last ARM wins; a morning still armed at bedtime (never used today) is dropped.
+        night = arming && intent.getBooleanExtra(EXTRA_NIGHT, false)
         // Must run within seconds of startForegroundService, even if we stop right after.
         startForeground(
             NOTIFICATION_ID,
-            notification(if (arming) "Waiting for you to wake up" else "Phone blocked"),
+            notification(
+                when {
+                    night -> "Night block: your next unlock starts it"
+                    arming -> "Waiting for you to wake up"
+                    else -> "Phone blocked"
+                }
+            ),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         )
         // No permission, no block: stop before anything marks today as spent.
@@ -126,7 +139,11 @@ class BlockerService : Service() {
             val s = intent.schedule() ?: return stop()
             schedule = s
             listenForWake()
-            stopAtDayEnd()
+            // Morning: armed until midnight. Night: until the next wake time.
+            val now = LocalDateTime.now()
+            val wake = SessionStore(this).schedule.start
+            val midnight = now.toLocalDate().plusDays(1).atStartOfDay()
+            stopAt(if (night) nextStart(now, wake, wake) else midnight)
             evaluate() // already unlocked and in use -> block now
         } else {
             startBlocking(intent?.getIntExtra(EXTRA_MINUTES, 1) ?: 1)
@@ -158,15 +175,16 @@ class BlockerService : Service() {
     }
 
     /**
-     * Explicit timeout so the service ends at midnight even if no screen or
-     * unlock broadcast ever arrives (the block can start any time that day). Exact listener alarms need no PendingIntent;
+     * Explicit timeout so the service ends at [end] (midnight, or wake time for
+     * the night) even if no screen or unlock broadcast ever arrives (the block
+     * can start any time until then). Exact listener alarms need no PendingIntent;
      * we only get here after an exact alarm fired, so the permission is held.
      * ponytail: plain setExact is deferred while the phone is in Doze; then the
      * service ends at the next maintenance window or SCREEN_ON (evaluate -> STOP),
      * which nobody can see happen late because the screen is off.
      */
-    private fun stopAtDayEnd() {
-        val left = Duration.between(LocalDateTime.now(), LocalDate.now().plusDays(1).atStartOfDay())
+    private fun stopAt(end: LocalDateTime) {
+        val left = Duration.between(LocalDateTime.now(), end)
         val am = getSystemService(AlarmManager::class.java)
         am.cancel(dayEnd) // a second ARM replaces the timeout
         try {
@@ -192,20 +210,26 @@ class BlockerService : Service() {
         if (overlay != null) return
         val s = schedule ?: return
         val store = SessionStore(this)
+        val now = LocalDateTime.now()
         val p =
-            phase(
-                LocalDateTime.now(),
-                SystemClock.elapsedRealtime(),
-                s,
-                store.lastStart,
-                store.activeUntil
-            )
+            if (night) {
+                // Live settings, not the ARM's copy: switched off or bedtime moved
+                // since arming must not block with the old values.
+                val on = store.nightOn
+                if (on && nightArmed(now, store.bedtime, store.schedule.start, store.lastNight)) {
+                    Phase.ARMED
+                } else {
+                    Phase.DONE
+                }
+            } else {
+                phase(now, SystemClock.elapsedRealtime(), s, store.lastStart, store.activeUntil)
+            }
         val interactive = getSystemService(PowerManager::class.java).isInteractive
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val action = armAction(p, interactive, locked)
         Log.i(TAG, "event=$event phase=$p interactive=$interactive locked=$locked action=$action")
         when (action) {
-            ArmAction.BLOCK -> startBlocking(s.minutes)
+            ArmAction.BLOCK -> if (night) startNight(store.bedtime) else startBlocking(s.minutes)
             ArmAction.WAIT -> Unit
             ArmAction.STOP -> stopSelf()
         }
@@ -241,6 +265,36 @@ class BlockerService : Service() {
         }
     }
 
+    /**
+     * Night block: an hour from now, cut short at the user's next alarm clock
+     * and before the morning ([nightBlockEnd]). Not in history, no streak.
+     */
+    private fun startNight(bedtime: LocalTime) {
+        val store = SessionStore(this)
+        val now = LocalDateTime.now()
+        val tonight = nightOf(now, bedtime, store.schedule.start) ?: return stopSelf()
+        // Alarm clocks of any app (setAlarmClock), e.g. the user's clock app. Not ours.
+        val alarm =
+            getSystemService(AlarmManager::class.java).nextAlarmClock?.let {
+                LocalDateTime.ofInstant(
+                    Instant.ofEpochMilli(it.triggerTime),
+                    ZoneId.systemDefault()
+                )
+            }
+        val morning = nextStart(now, store.startFor(now.toLocalDate()), store.schedule.start)
+        val ms = Duration.between(now, nightBlockEnd(now, morning, alarm)).toMillis()
+        if (ms < 1_000) return stopSelf() // morning about to start
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, notification("Phone blocked for the night"))
+        store.startNight(tonight) // persist first, like startBlocking
+        try {
+            showOverlay(ms)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "overlay failed", e) // fail open
+            stopSelf()
+        }
+    }
+
     private fun showOverlay(durationMs: Long) {
         totalMs = durationMs
         remainingMs = durationMs
@@ -260,6 +314,7 @@ class BlockerService : Service() {
                             freezes,
                             endedEarly,
                             completed,
+                            night,
                             ::exitEarly,
                             ::openDialer,
                             onContinue = ::stopSelf
@@ -268,7 +323,7 @@ class BlockerService : Service() {
                 }
             }
         owner.attach(view)
-        loadStreak(owner)
+        if (!night) loadStreak(owner)
         val params =
             WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -319,7 +374,8 @@ class BlockerService : Service() {
      */
     private fun complete() {
         close(Outcome.COMPLETED)
-        if (overlay?.isAttachedToWindow != true) {
+        // Night: no complete screen, the phone just comes back (likely asleep anyway).
+        if (night || overlay?.isAttachedToWindow != true) {
             stopSelf()
             return
         }
@@ -436,6 +492,7 @@ class BlockerService : Service() {
 
     companion object {
         const val EXTRA_MINUTES = "minutes"
+        const val EXTRA_NIGHT = "night"
         const val ACTION_ARM = "dev.thirtymin.app.ARM"
         private const val GOODBYE_MS = 2_000L
 
