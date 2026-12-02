@@ -29,6 +29,10 @@ phone is yours again, and the app counts the morning toward your streak.
   block is free: nights don't count toward your streak.
 - **Streaks and history.** A calendar of protected mornings, missed ones, and
   the time you got back.
+- **The sky is the clock.** During a block the sun rises as the minutes run out;
+  at night a moon sets over a starry sky. Two looks: Morning (warm cream, amber and
+  green) and Night (deep blue and coral). Settings > Appearance: Auto follows your
+  phone's dark mode, or pick one.
 - **Private by design.** No account, no ads, no tracking. The app has no internet
   permission at all, so your data never leaves the phone.
 

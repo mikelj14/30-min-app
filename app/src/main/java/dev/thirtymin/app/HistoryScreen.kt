@@ -127,18 +127,19 @@ private fun Calendar(
 }
 
 /**
- * 44 dp circle: done = green fill, missed = dashed ring, frozen = frost ring
- * with a snowflake badge, today = amber ring.
+ * 44 dp circle: done = filled (Morning green, Night coral), missed = dashed ring,
+ * frozen = frost ring with a snowflake badge, today = accent ring.
  */
 @Composable
 private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
     val c = MaterialTheme.colorScheme
+    val frost = Frost // read here: the draw block below is not composable
     val done = mark == DayMark.DONE
     val text = when {
         done && isToday -> c.onTertiary
         done -> c.onTertiaryContainer
         mark == DayMark.MISSED || mark == DayMark.FROZEN || isToday -> c.onSurfaceVariant
-        else -> UNTRACKED
+        else -> c.outline // future / untracked: dimmer than onSurfaceVariant
     }
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(44.dp)) {
@@ -160,7 +161,7 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
                 )
 
                 DayMark.FROZEN -> drawCircle(
-                    Frost.copy(alpha = 0.6f),
+                    frost.copy(alpha = 0.6f),
                     inner - 0.75.dp.toPx(),
                     style = Stroke(1.5.dp.toPx())
                 )
@@ -264,6 +265,3 @@ private fun StatCard(value: String, suffix: String, label: String, modifier: Mod
         }
     }
 }
-
-// Design: future / untracked day numbers, dimmer than onSurfaceVariant.
-private val UNTRACKED = Color(0xFF4A443B)

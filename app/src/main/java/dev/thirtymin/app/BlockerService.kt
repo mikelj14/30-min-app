@@ -305,8 +305,9 @@ class BlockerService : Service() {
                 setViewCompositionStrategy(
                     ViewCompositionStrategy.DisposeOnLifecycleDestroyed(owner)
                 )
+                val daybreak = daybreakFor(this@BlockerService)
                 setContent {
-                    ThirtyMinTheme {
+                    ThirtyMinTheme(daybreak) {
                         BlockScreen(
                             remainingMs,
                             totalMs,

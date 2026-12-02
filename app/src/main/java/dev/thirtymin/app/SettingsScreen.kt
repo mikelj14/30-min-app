@@ -1,5 +1,6 @@
 package dev.thirtymin.app
 
+import android.app.UiModeManager
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
@@ -24,6 +25,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -70,6 +74,8 @@ fun SettingsScreen(
     nightOn: Boolean,
     bedtime: LocalTime,
     onNight: (Boolean, LocalTime) -> Unit,
+    theme: Int,
+    onTheme: (Int) -> Unit,
     setupSummary: String,
     onOpenSetup: () -> Unit,
     onOpenTutorial: () -> Unit
@@ -176,6 +182,24 @@ fun SettingsScreen(
             )
         }
 
+        Section("Appearance") {
+            val modes = listOf(
+                UiModeManager.MODE_NIGHT_AUTO to "Auto",
+                UiModeManager.MODE_NIGHT_NO to "Morning",
+                UiModeManager.MODE_NIGHT_YES to "Night"
+            )
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { i, (mode, label) ->
+                    SegmentedButton(
+                        selected = theme == mode,
+                        onClick = { onTheme(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(i, modes.size)
+                    ) { Text(label) }
+                }
+            }
+            Hint("Auto follows your phone: Morning in light mode, Night in dark mode.")
+        }
+
         message?.let {
             val c = MaterialTheme.colorScheme
             Text(
@@ -271,9 +295,7 @@ private fun LinkRow(@DrawableRes icon: Int, title: String, hint: String, onClick
     Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = tint)
 }
 
-private val TRACK = Color(0xFF3A352E)
-
-/** Design 1e slider: 24 dp amber dot with a soft 6 dp halo. */
+/** Design 1e slider: 24 dp accent dot with a soft 6 dp halo. */
 @Composable
 private fun Thumb() {
     val c = MaterialTheme.colorScheme.primary
@@ -283,13 +305,14 @@ private fun Thumb() {
     }
 }
 
-/** Thin 4 dp track, 8 dp amber fill up to [fraction]. */
+/** Thin 4 dp track, 8 dp accent fill up to [fraction]. */
 @Composable
 private fun Track(fraction: Float) {
     val c = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
     Canvas(Modifier.fillMaxWidth().height(8.dp)) {
         val y = size.height / 2
-        drawLine(TRACK, Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
+        drawLine(track, Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
         drawLine(c, Offset(0f, y), Offset(size.width * fraction, y), 8.dp.toPx(), StrokeCap.Round)
     }
 }

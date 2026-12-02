@@ -2,17 +2,22 @@ package dev.thirtymin.app
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,6 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +57,7 @@ import java.time.format.TextStyle
  * controls, shown under the date.
  * @param today what is set for today: [TodayState.start] applies only today.
  * @param onPickToday new start time for today's block.
+ * @param bedtime tonight's night block, null when off.
  */
 @Composable
 fun HomeScreen(
@@ -57,6 +67,7 @@ fun HomeScreen(
     today: TodayState,
     onOpenHistory: () -> Unit,
     onPickToday: (LocalTime) -> Unit,
+    bedtime: LocalTime?,
     top: @Composable () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
@@ -68,89 +79,98 @@ fun HomeScreen(
     val time = DateTimeFormatter.ofPattern(if (is24h) "H:mm" else "h:mm a")
     var picking by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        Column {
-            Text("30-Min", style = MaterialTheme.typography.titleMedium)
-            Text(
-                date.format(DateTimeFormatter.ofPattern("EEEE, d MMM")),
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.onSurfaceVariant
-            )
-        }
-        top()
+    val todayRow = rows.firstOrNull { it.day == date.toEpochDay() }
+    val kept = todayRow?.outcome == Outcome.COMPLETED && todayRow.endedAt != null
+    Column(Modifier.padding(bottom = 24.dp)) {
+        DawnBand(date, if (kept) "Morning kept" else "Good morning")
+        Column(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            top()
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Morning streak",
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.onSurfaceVariant
-            )
-            Row {
-                Text(
-                    "${stats.streak}",
-                    style = MaterialTheme.typography.displayLarge,
-                    modifier = Modifier.alignByBaseline()
-                )
-                Text(
-                    if (stats.streak == 1) " morning" else " mornings",
-                    fontSize = 22.sp,
-                    modifier = Modifier.alignByBaseline()
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        "${stats.streak}",
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = 84.sp,
+                            lineHeight = 84.sp,
+                            letterSpacing = (-3).sp
+                        ),
+                        modifier = Modifier.alignByBaseline()
+                    )
+                    Text(
+                        if (stats.streak == 1) "  sunrise in a row" else "  sunrises in a row",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.onSurfaceVariant,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                }
+                WeekStrip(days, frozen, date, onOpenHistory)
+            }
+
+            if (kept) {
+                InfoCard(
+                    R.drawable.ic_check,
+                    c.tertiary,
+                    "Completed today",
+                    "${clock(todayRow.startedAt, time)} – ${clock(todayRow.endedAt, time)} · " +
+                        "${todayRow.plannedMinutes} min protected"
                 )
             }
-            WeekStrip(days, frozen, date, onOpenHistory)
-        }
+            val pick = if (today.canPick) ({ picking = true }) else null
+            when {
+                today.waiting -> InfoCard(
+                    R.drawable.ic_wb_twilight,
+                    c.primary,
+                    "Today ${today.start.format(time)}",
+                    "First unlock from ${today.start.format(time)} · ${schedule.minutes} min",
+                    pick
+                )
 
-        val todayRow = rows.firstOrNull { it.day == date.toEpochDay() }
-        if (todayRow?.outcome == Outcome.COMPLETED && todayRow.endedAt != null) {
-            InfoCard(
-                R.drawable.ic_check,
-                c.tertiary,
-                "Completed today",
-                "${clock(todayRow.startedAt, time)} – ${clock(todayRow.endedAt, time)} · " +
-                    "${todayRow.plannedMinutes} min protected"
-            )
-        }
-        val pick = if (today.canPick) ({ picking = true }) else null
-        when {
-            today.waiting -> InfoCard(
-                R.drawable.ic_wb_twilight,
-                c.primary,
-                "Today ${today.start.format(time)}",
-                "First unlock from ${today.start.format(time)} · ${schedule.minutes} min",
-                pick
-            )
+                today.exited && today.canPick -> InfoCard(
+                    R.drawable.ic_alarm,
+                    c.primary,
+                    "Pick a new time for today",
+                    "You ended today's block early. Pick a time to try again.",
+                    pick
+                )
 
-            today.exited && today.canPick -> InfoCard(
-                R.drawable.ic_alarm,
-                c.primary,
-                "Pick a new time for today",
-                "You ended today's block early. Pick a time to try again.",
-                pick
-            )
+                // canPick here = setup day after the wake time: a block today only if picked.
+                else -> InfoCard(
+                    R.drawable.ic_wb_twilight,
+                    c.primary,
+                    "Tomorrow ${schedule.start.format(time)}",
+                    "First unlock from ${schedule.start.format(time)} · ${schedule.minutes} min" +
+                        if (today.canPick) ". Want one today? Tap Change." else "",
+                    pick
+                )
+            }
 
-            // canPick here = setup day after the wake time: a block today only if picked.
-            else -> InfoCard(
-                R.drawable.ic_wb_twilight,
-                c.primary,
-                "Tomorrow ${schedule.start.format(time)}",
-                "First unlock from ${schedule.start.format(time)} · ${schedule.minutes} min" +
-                    if (today.canPick) ". Want one today? Tap Change." else "",
-                pick
-            )
-        }
+            if (bedtime != null) {
+                InfoCard(
+                    R.drawable.ic_bedtime,
+                    c.onSurface,
+                    "Tonight ${bedtime.format(time)}",
+                    "Night block, 1 hour"
+                )
+            }
 
-        // IntrinsicSize.Min + fillMaxHeight: both tiles as tall as the taller one.
-        Row(
-            Modifier.height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatTile("${stats.longest}", "Longest streak", Modifier.weight(1f).fillMaxHeight())
-            StatTile("${stats.mornings}", "Mornings completed", Modifier.weight(1f).fillMaxHeight())
+            // IntrinsicSize.Min + fillMaxHeight: both tiles as tall as the taller one.
+            Row(
+                Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatTile("${stats.longest}", "Longest streak", Modifier.weight(1f).fillMaxHeight())
+                StatTile(
+                    "${stats.mornings}",
+                    "Mornings completed",
+                    Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+            StatTile(protectedTime(stats.minutes), "Time protected", Modifier.fillMaxWidth())
         }
-        StatTile(protectedTime(stats.minutes), "Time protected", Modifier.fillMaxWidth())
     }
 
     if (picking) {
@@ -167,6 +187,68 @@ fun HomeScreen(
         )
     }
 }
+
+/**
+ * Daybreak header (mock A-Today): a strip of dawn sky, sun up, date and title over it.
+ * Night: deep dawn, coral sun, white text. Morning: pale dawn, amber sun, theme text.
+ */
+@Composable
+private fun DawnBand(date: LocalDate, title: String) {
+    val c = MaterialTheme.colorScheme
+    val night = LocalDaybreak.current
+    val ground = c.background
+    val sun = if (night) c.tertiary else Color(0xFFE9A23B)
+    val sky = if (night) NightBand else MorningBand
+    val ink = if (night) Color.White else c.onSurface
+    // Status bar area in the sky's top color: no strip of page color above the band.
+    Spacer(
+        Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+            .background(if (night) NightTop else MorningTop)
+    )
+    Box(Modifier.fillMaxWidth().height(236.dp)) {
+        Canvas(Modifier.matchParentSize()) {
+            drawRect(sky)
+            val sx = size.width / 390f
+            val sy = size.height / 236f
+            val center = Offset(296f * sx, 150f * sy)
+            drawCircle(sun.copy(alpha = 0.15f), 46f * sx, center)
+            drawCircle(sun, 30f * sx, center)
+            // The hill line is the screen's own ground: the band runs into the page.
+            drawPath(
+                Path().apply {
+                    moveTo(0f, 176f * sy)
+                    cubicTo(90 * sx, 160 * sy, 170 * sx, 172 * sy, 250 * sx, 164 * sy)
+                    cubicTo(320 * sx, 156 * sy, 360 * sx, 166 * sy, size.width, 162 * sy)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                },
+                ground
+            )
+        }
+        Column(Modifier.padding(start = 24.dp, top = 24.dp)) {
+            Text(
+                date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (night) ink.copy(alpha = 0.8f) else c.onSurfaceVariant
+            )
+            Text(title, style = MaterialTheme.typography.headlineLarge, color = ink)
+        }
+    }
+}
+
+private val NightTop = Color(0xFF16234A)
+private val MorningTop = Color(0xFFDCE6F7)
+private val NightBand = Brush.verticalGradient(
+    0f to NightTop,
+    0.6f to Color(0xFF3B4B86),
+    1f to Color(0xFFC9798A)
+)
+private val MorningBand = Brush.verticalGradient(
+    0f to MorningTop,
+    0.78f to Color(0xFFF7DCCB),
+    1f to Color(0xFFFBE7D6)
+)
 
 /**
  * Today, as stored by [SessionStore].

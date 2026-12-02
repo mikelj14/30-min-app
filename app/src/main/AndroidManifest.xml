@@ -23,7 +23,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="30-Min"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.ThirtyMin">
         <activity
             android:name=".MainActivity"
             android:exported="true">
