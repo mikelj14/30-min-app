@@ -128,10 +128,14 @@ class StreaksTest {
         assertEquals(1, freezesLeft(rows, LocalDate.of(2026, 11, 23)))
     }
 
-    @Test fun exitWarningMatchesFreezes() {
-        assertEquals("", exitWarning(4, null))
-        assertEquals(true, exitWarning(4, 1).contains("streak stays"))
-        assertEquals(true, exitWarning(4, 0).contains("starts over"))
+    @Test fun exitTextMatchesFreezes() {
+        assertEquals("", exitText(4, null, night = false).body)
+        assertEquals("Use freeze", exitText(4, 1, night = false).end)
+        assertEquals(true, exitText(4, 1, night = false).body.contains("streak stays"))
+        assertEquals("Lose your 4-morning streak?", exitText(4, 0, night = false).title)
+        assertEquals("Lose streak", exitText(4, 0, night = false).end)
+        assertEquals("End block", exitText(0, 0, night = false).end)
+        assertEquals("End tonight's block?", exitText(4, 0, night = true).title)
     }
 
     @Test fun frozenDayGetsFrostMarkAndStaysNeutralInMonth() {
