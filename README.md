@@ -51,6 +51,9 @@ then try again. Android does this for apps installed from a file.
 
 To update, install the newer `.apk` the same way. Your history stays.
 
+**Testers wanted:** 30 Min is heading to Google Play and needs Android testers.
+See the [roadmap](ROADMAP.md) for what's next and how to join.
+
 Found a bug or have an idea? [Open an issue](https://github.com/mikelj14/30-min-app/issues/new/choose).
 The app version is at the bottom of its Settings tab.
 
