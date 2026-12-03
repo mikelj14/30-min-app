@@ -1,5 +1,6 @@
 package dev.thirtymin.app
 
+import android.content.Context
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -41,3 +42,20 @@ fun nightBySun(now: LocalDateTime, lat: Double, lon: Double, zone: ZoneId): Bool
     val t = now.toLocalTime()
     return t < rise || t >= set
 }
+
+/**
+ * Where the sun is reckoned without asking for location: the main city of the phone's
+ * time zone (Asia/Jerusalem = Jerusalem), from res/raw/zone_cities.txt (tzdata zone.tab
+ * plus its links). Close in small zones; can be 30+ min off at the edge of wide ones.
+ * Null when the zone is not listed: Auto then follows the phone's dark mode.
+ */
+fun zoneCity(context: Context, zone: ZoneId = ZoneId.systemDefault()): Pair<Double, Double>? =
+    context.resources.openRawResource(R.raw.zone_cities).bufferedReader().useLines { lines ->
+        lines.firstOrNull { it.startsWith(zone.id + " ") }
+            ?.split(" ")
+            ?.let { it[1].toDouble() to it[2].toDouble() }
+    }
+
+/** "Asia/Jerusalem" -> "Jerusalem", for the Settings hint. */
+fun zoneCityName(zone: ZoneId = ZoneId.systemDefault()) =
+    zone.id.substringAfterLast('/').replace('_', ' ')

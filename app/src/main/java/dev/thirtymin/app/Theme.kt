@@ -203,7 +203,7 @@ fun ThirtyMinTheme(daybreak: Boolean = isSystemInDarkTheme(), content: @Composab
 
 /**
  * Outside an Activity (the block overlay): the saved Appearance choice. Auto = by
- * the sun when a place is saved, else the system night mode. The service's own
+ * the sun for the time zone's city, else the system night mode. The service's own
  * Configuration may not carry the per-app mode.
  */
 fun daybreakFor(context: Context): Boolean = when (SessionStore(context).theme) {
@@ -219,9 +219,9 @@ fun daybreakFor(context: Context): Boolean = when (SessionStore(context).theme) 
         )
 }
 
-/** Auto by the sun right now; null when no place is saved (or no sunset today). */
+/** Auto by the sun right now; null when the time zone is not listed (or no sunset today). */
 fun sunNight(context: Context): Boolean? {
-    val (lat, lon) = SessionStore(context).sunPlace ?: return null
+    val (lat, lon) = zoneCity(context) ?: return null
     return nightBySun(LocalDateTime.now(), lat, lon, ZoneId.systemDefault())
 }
 

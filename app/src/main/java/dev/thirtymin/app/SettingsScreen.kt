@@ -25,7 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -33,7 +32,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,8 +77,7 @@ fun SettingsScreen(
     theme: Int,
     onTheme: (Int) -> Unit,
     sun: Pair<LocalTime, LocalTime>?,
-    onUseLocation: () -> Unit,
-    onForgetLocation: () -> Unit,
+    sunCity: String,
     setupSummary: String,
     onOpenSetup: () -> Unit,
     onOpenTutorial: () -> Unit
@@ -209,19 +206,12 @@ fun SettingsScreen(
                     val (rise, set) = sun
                     Hint(
                         "Auto: Morning from sunrise (${rise.format(timeFormat)}) to sunset " +
-                            "(${set.format(timeFormat)}), Night after. Your rough location " +
-                            "stays on this phone."
+                            "(${set.format(timeFormat)}), Night after. Times for $sunCity, " +
+                            "from your phone's time zone."
                     )
-                    TextButton(onClick = onForgetLocation) { Text("Forget my location") }
                 }
 
-                else -> {
-                    Hint(
-                        "Auto follows your phone's dark mode. Or switch at sunrise and sunset: " +
-                            "uses your rough location, kept on this phone."
-                    )
-                    OutlinedButton(onClick = onUseLocation) { Text("Use my location") }
-                }
+                else -> Hint("Auto follows your phone: Morning in light mode, Night in dark mode.")
             }
         }
 

@@ -32,11 +32,9 @@ phone is yours again, and the app counts the morning toward your streak.
 - **The sky is the clock.** During a block the sun rises as the minutes run out;
   at night a moon sets over a starry sky. Two looks: Morning (warm cream, amber and
   green) and Night (deep blue and coral). Settings > Appearance: Auto switches at
-  sunrise and sunset (if you share your rough location) or follows your phone's
-  dark mode, or pick one.
+  sunrise and sunset for your time zone, or pick one.
 - **Private by design.** No account, no ads, no tracking. The app has no internet
-  permission at all, so your data never leaves the phone. Location is optional,
-  only for sunrise and sunset, rounded to about 10 km and kept on the phone.
+  permission at all, so your data never leaves the phone.
 
 ## Roadmap
 

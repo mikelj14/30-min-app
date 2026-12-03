@@ -8,8 +8,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Optional, Auto look only: rough place for sunrise/sunset, kept on the phone. -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Fire at window start even in Doze. User grants in "Alarms & reminders". -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Re-set the daily alarm after reboot (alarms do not survive it). Install-time grant. -->

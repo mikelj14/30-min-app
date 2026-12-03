@@ -131,26 +131,6 @@ class SessionStore(context: Context) {
         get() = prefs.getInt(KEY_THEME, UiModeManager.MODE_NIGHT_AUTO)
         set(v) = prefs.edit(commit = true) { putInt(KEY_THEME, v) }
 
-    /**
-     * Rough place for sunrise/sunset (Auto look), rounded to 0.1 degree (about 10 km).
-     * Null = location not shared: Auto follows the phone's dark mode.
-     */
-    var sunPlace: Pair<Double, Double>?
-        get() = if (prefs.contains(KEY_LAT)) {
-            prefs.getFloat(KEY_LAT, 0f).toDouble() to prefs.getFloat(KEY_LON, 0f).toDouble()
-        } else {
-            null
-        }
-        set(v) = prefs.edit(commit = true) {
-            if (v == null) {
-                remove(KEY_LAT)
-                remove(KEY_LON)
-            } else {
-                putFloat(KEY_LAT, (Math.round(v.first * 10) / 10.0).toFloat())
-                putFloat(KEY_LON, (Math.round(v.second * 10) / 10.0).toFloat())
-            }
-        }
-
     /** Night block switch (Settings). Off by default: existing users see no change. */
     var nightOn: Boolean
         get() = prefs.getBoolean(KEY_NIGHT_ON, false)
@@ -189,8 +169,6 @@ class SessionStore(context: Context) {
         val DEFAULT_BEDTIME: LocalTime = LocalTime.of(23, 0)
         private const val KEY_NIGHT_ON = "night_on"
         private const val KEY_THEME = "theme"
-        private const val KEY_LAT = "sun_lat"
-        private const val KEY_LON = "sun_lon"
         private const val KEY_BEDTIME = "bedtime_sec"
         private const val KEY_LAST_NIGHT = "last_night_epoch_day"
         private const val KEY_ALARM_BOOT = "alarm_set_boot"

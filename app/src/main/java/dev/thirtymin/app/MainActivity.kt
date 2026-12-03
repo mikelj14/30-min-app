@@ -8,8 +8,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -92,11 +90,6 @@ class MainActivity : ComponentActivity() {
             if (!granted) openAppSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         }
 
-    private val locationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) fetchPlace() else toast("Auto keeps following your phone's dark mode.")
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -171,8 +164,7 @@ class MainActivity : ComponentActivity() {
                                     sunPlace?.let { (lat, lon) ->
                                         sunTimes(LocalDate.now(), lat, lon, ZoneId.systemDefault())
                                     },
-                                    onUseLocation = ::useLocation,
-                                    onForgetLocation = ::forgetLocation,
+                                    zoneCityName(),
                                     setupSummary(),
                                     onOpenSetup = { showSetup = true },
                                     onOpenTutorial = { showTutorial = true }
@@ -192,7 +184,7 @@ class MainActivity : ComponentActivity() {
         schedule = store.schedule
         nightOn = store.nightOn
         appTheme = store.theme
-        sunPlace = store.sunPlace
+        sunPlace = zoneCity(this)
         // ponytail: checked on open only; an app left open over sunset switches on next open.
         applyTheme()
         bedtime = store.bedtime
@@ -385,7 +377,7 @@ class MainActivity : ComponentActivity() {
         applyTheme()
     }
 
-    /** Auto with a saved place = Morning or Night by the sun right now; else the choice as is. */
+    /** Auto = Morning or Night by the sun right now (time zone city); else the choice as is. */
     private fun applyTheme() {
         val store = SessionStore(this)
         val mode = if (store.theme != UiModeManager.MODE_NIGHT_AUTO) {
@@ -402,55 +394,6 @@ class MainActivity : ComponentActivity() {
         appliedMode = mode
         getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
-
-    private fun useLocation() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            fetchPlace()
-        } else {
-            locationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
-    }
-
-    /** One rough fix: the last known one if any, else a fresh network fix. */
-    private fun fetchPlace() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        val lm = getSystemService(LocationManager::class.java)
-        val save = { loc: Location? ->
-            if (loc == null) {
-                toast("Couldn't find your location. Turn on Location and try again.")
-            } else {
-                val store = SessionStore(this)
-                store.sunPlace = loc.latitude to loc.longitude
-                sunPlace = store.sunPlace
-                applyTheme()
-            }
-        }
-        val last = listOf(
-            LocationManager.FUSED_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        ).firstNotNullOfOrNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-        if (last != null) return save(last)
-        try {
-            lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, null, mainExecutor, save)
-        } catch (e: IllegalArgumentException) {
-            save(null) // no network provider on this phone
-        }
-    }
-
-    private fun forgetLocation() {
-        SessionStore(this).sunPlace = null
-        sunPlace = null
-        applyTheme()
-    }
-
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun scheduleTestAlarm() {
         val ok = Alarms.scheduleDebug(this)
