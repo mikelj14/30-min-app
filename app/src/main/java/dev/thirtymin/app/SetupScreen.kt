@@ -29,13 +29,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
-/** One checklist row. [required]: the block cannot work without it. */
+/**
+ * One checklist row. [required]: the block cannot work without it.
+ * [skippable]: a nice-to-have, labelled "Not mandatory" and never nagged about.
+ */
 class Permission(
     @DrawableRes val icon: Int,
     val title: String,
     val description: String,
     val granted: Boolean,
     val required: Boolean,
+    val skippable: Boolean = false,
     val allow: () -> Unit
 )
 
@@ -124,6 +128,20 @@ private fun Row(p: Permission) {
                 style = MaterialTheme.typography.bodySmall,
                 color = c.onSurfaceVariant
             )
+            if (p.skippable) {
+                Surface(
+                    Modifier.padding(top = 6.dp),
+                    shape = CircleShape,
+                    color = c.surfaceContainerHigh
+                ) {
+                    Text(
+                        "Not mandatory",
+                        Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.onSurfaceVariant
+                    )
+                }
+            }
         }
         if (p.granted) {
             Surface(Modifier.size(40.dp), shape = CircleShape, color = c.tertiaryContainer) {
