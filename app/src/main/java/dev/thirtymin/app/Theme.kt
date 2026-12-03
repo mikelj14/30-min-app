@@ -22,6 +22,8 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 // "Morning" (day slot of Auto): the original 30 Min palette (amber + green, warm greys)
 // turned light. Amber = actions (at most once or twice per screen), green = success only.
@@ -200,19 +202,27 @@ fun ThirtyMinTheme(daybreak: Boolean = isSystemInDarkTheme(), content: @Composab
     }
 
 /**
- * Outside an Activity (the block overlay): the saved Appearance choice, Auto =
- * the system night mode. The service's own Configuration may not carry the per-app mode.
+ * Outside an Activity (the block overlay): the saved Appearance choice. Auto = by
+ * the sun when a place is saved, else the system night mode. The service's own
+ * Configuration may not carry the per-app mode.
  */
 fun daybreakFor(context: Context): Boolean = when (SessionStore(context).theme) {
     UiModeManager.MODE_NIGHT_NO -> false
 
     UiModeManager.MODE_NIGHT_YES -> true
 
-    else ->
+    else -> sunNight(context) ?: (
         (
             context.resources.configuration.uiMode and
                 Configuration.UI_MODE_NIGHT_MASK
             ) == Configuration.UI_MODE_NIGHT_YES
+        )
+}
+
+/** Auto by the sun right now; null when no place is saved (or no sunset today). */
+fun sunNight(context: Context): Boolean? {
+    val (lat, lon) = SessionStore(context).sunPlace ?: return null
+    return nightBySun(LocalDateTime.now(), lat, lon, ZoneId.systemDefault())
 }
 
 /** Frozen days (weekly streak freeze): icy blue, apart from both palettes. */
