@@ -39,6 +39,10 @@ phone is yours again, and the app counts the morning toward your streak.
 ## Roadmap
 
 <p align="center">
+  <img src="art/status.svg" alt="Now: finding 12 Android testers for a 14-day closed test on Google Play. Next: free on Google Play, then 16 stars and 30 Min Plus.">
+</p>
+
+<p align="center">
   <img src="art/roadmap.svg" alt="Roadmap: v0.4 Daybreak done. Now: 12 testers for 14 days on Google Play. Next: public Google Play release, 16 stars on GitHub, then 30 Min Plus.">
 </p>
 
