@@ -21,8 +21,7 @@ asks for **12 testers on Android who use it for 14 days**. Testers get the app
 free through the Play Store, and their feedback shapes everything below.
 
 Want to help? Android phone (Android 12 or newer) and a Google account is all
-it takes. Watch this repo or [open an issue](https://github.com/mikelj14/30-min-app/issues/new/choose)
-to join.
+it takes. **[Sign up as a tester](https://forms.gle/3bMceFGugntyh27s6)** (2 minutes).
 
 ## Next: Google Play
 
