@@ -34,7 +34,7 @@ phone is yours again, and the app counts the morning toward your streak.
   green) and Night (deep blue and coral). Settings > Appearance: Auto switches at
   sunrise and sunset for your time zone, or pick one.
 - **Private by design.** No account, no ads, no tracking. The app has no internet
-  permission at all, so your data never leaves the phone.
+  permission at all, so your data never leaves the phone. [Privacy policy](PRIVACY.md).
 
 ## Roadmap
 
