@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="art/readme-hero.svg" alt="30-Min: the first 30 minutes are yours. A countdown ring showing 24:17 of 30 minutes, with a sun rising inside it.">
+  <img src="art/readme-hero.svg" alt="30 Min: the first 30 minutes are yours. A phone shows the block screen: 24:17 left, the sun rising over the hills.">
 </p>
 
 [![CI](https://github.com/mikelj14/30-min-app/actions/workflows/ci.yml/badge.svg)](https://github.com/mikelj14/30-min-app/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/mikelj14/30-min-app?label=download&color=F2B35B)](https://github.com/mikelj14/30-min-app/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/mikelj14/30-min-app?label=download&color=FF8A65)](https://github.com/mikelj14/30-min-app/releases/latest)
 
 Do you have a hard time getting out of bed without reaching for your phone?
 Me too. Five minutes of news turns into forty, and the morning is gone before
-it started. So I built 30-Min.
+it started. So I built 30 Min.
 
 ## What it does
 
-The first time you unlock your phone in the morning, 30-Min covers the screen
+The first time you unlock your phone in the morning, 30 Min covers the screen
 with a countdown. No apps, no feeds, no messages until it runs out. Then your
 phone is yours again, and the app counts the morning toward your streak.
 
@@ -43,13 +43,16 @@ Android 12 or newer. Not on the Play Store yet, so you install it from here:
 1. On your phone, open the [latest release](https://github.com/mikelj14/30-min-app/releases/latest)
    and download the `.apk` file.
 2. Open it. Android asks to allow installs from your browser: allow it once.
-3. Open 30-Min and follow the setup checklist and the short tutorial.
+3. Open 30 Min and follow the setup checklist and the short tutorial.
 
 If a permission switch is greyed out ("restricted setting"): open phone
-Settings › Apps › 30-Min, tap ⋮ (top right), choose **Allow restricted settings**,
+Settings › Apps › 30 Min, tap ⋮ (top right), choose **Allow restricted settings**,
 then try again. Android does this for apps installed from a file.
 
 To update, install the newer `.apk` the same way. Your history stays.
+
+**Testers wanted:** 30 Min is heading to Google Play and needs Android testers.
+See the [roadmap](ROADMAP.md) for what's next and how to join.
 
 Found a bug or have an idea? [Open an issue](https://github.com/mikelj14/30-min-app/issues/new/choose).
 The app version is at the bottom of its Settings tab.

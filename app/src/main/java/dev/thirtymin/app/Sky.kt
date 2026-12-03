@@ -43,11 +43,12 @@ fun Sky(done: Float, night: Boolean, modifier: Modifier) {
     )
     val stars = remember {
         val r = Random(7)
-        // Above and below the text band (design y 280..560): no star reads as a speck on a letter.
+        // Above and below the text band (design y 280..600; the night lines end near 570
+        // on a 891 dp screen): no star reads as a speck on a letter. Below 700 = behind the hill.
         List(40) {
             floatArrayOf(
                 r.nextFloat() * W,
-                if (it < 28) r.nextFloat() * 280f else 560f + r.nextFloat() * 140f,
+                if (it < 28) r.nextFloat() * 280f else 600f + r.nextFloat() * 100f,
                 0.4f + r.nextFloat() * 1.2f,
                 0.2f + r.nextFloat() * 0.6f
             )
@@ -64,14 +65,7 @@ fun Sky(done: Float, night: Boolean, modifier: Modifier) {
                 drawCircle(Color.White.copy(alpha = a), r * sx, Offset(x * sx, y * sy))
             }
             val moon = Offset((70f + t * 250f) * sx, (130f + t * 130f) * sy)
-            val crescent = Path().apply {
-                op(
-                    Path().apply { addOval(circle(moon, 34f * sx)) },
-                    Path().apply { addOval(circle(moon + Offset(14f * sx, -8f * sx), 30f * sx)) },
-                    PathOperation.Difference
-                )
-            }
-            drawPath(crescent, Color(0xFFE8ECF7))
+            crescent(moon, 34f * sx)
             hill(sx, sy, far = false, Color(0xFF050913))
         } else {
             drawRect(Dawn)
@@ -83,6 +77,21 @@ fun Sky(done: Float, night: Boolean, modifier: Modifier) {
             hill(sx, sy, far = false, Color(0xFF1A1633))
         }
     }
+}
+
+/** The app's moon: a crescent of radius [r], lit side lower left. Night block + Today band. */
+fun DrawScope.crescent(center: Offset, r: Float, color: Color = Color(0xFFE8ECF7)) {
+    val k = r / 34f
+    drawPath(
+        Path().apply {
+            op(
+                Path().apply { addOval(circle(center, r)) },
+                Path().apply { addOval(circle(center + Offset(14f * k, -8f * k), 30f * k)) },
+                PathOperation.Difference
+            )
+        },
+        color
+    )
 }
 
 private fun circle(c: Offset, r: Float) = androidx.compose.ui.geometry.Rect(c, r)

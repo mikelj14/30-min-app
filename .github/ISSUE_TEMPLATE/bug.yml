@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing 30-Min. Issues are public: please leave out your name, phone number and anything personal.
+        Thanks for testing 30 Min. Issues are public: please leave out your name, phone number and anything personal.
   - type: textarea
     id: what
     attributes:
@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: App version
-      description: Bottom of the Settings tab in 30-Min.
+      description: Bottom of the Settings tab in 30 Min.
       placeholder: "0.2.1"
     validations:
       required: true
@@ -46,6 +46,6 @@ body:
       label: Phone setup
       description: Phone makers often stop background apps overnight, which skips the morning block.
       options:
-        - label: "30-Min Settings > Phone setup says \"All permissions ready\""
-        - label: "Battery for 30-Min is set to Unrestricted"
-        - label: "Samsung only: 30-Min is in Never sleeping apps, and Power saving / Sleep mode do not pause it"
+        - label: "30 Min Settings > Phone setup says \"All permissions ready\""
+        - label: "Battery for 30 Min is set to Unrestricted"
+        - label: "Samsung only: 30 Min is in Never sleeping apps, and Power saving / Sleep mode do not pause it"

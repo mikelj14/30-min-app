@@ -197,7 +197,7 @@ private fun DawnBand(date: LocalDate, title: String) {
     val c = MaterialTheme.colorScheme
     val night = LocalDaybreak.current
     val ground = c.background
-    val sun = if (night) c.tertiary else Color(0xFFE9A23B)
+    val sun = Color(0xFFE9A23B)
     val sky = if (night) NightBand else MorningBand
     val ink = if (night) Color.White else c.onSurface
     // Status bar area in the sky's top color: no strip of page color above the band.
@@ -210,9 +210,19 @@ private fun DawnBand(date: LocalDate, title: String) {
             drawRect(sky)
             val sx = size.width / 390f
             val sy = size.height / 236f
-            val center = Offset(296f * sx, 150f * sy)
-            drawCircle(sun.copy(alpha = 0.15f), 46f * sx, center)
-            drawCircle(sun, 30f * sx, center)
+            if (night) {
+                // Night look: the moon and a few stars instead of the sun.
+                BAND_STARS.forEach { (x, y, r) ->
+                    drawCircle(Color.White.copy(alpha = 0.5f), r * sx, Offset(x * sx, y * sy))
+                }
+                val moon = Offset(300f * sx, 92f * sy)
+                drawCircle(Color(0xFFE8ECF7).copy(alpha = 0.08f), 44f * sx, moon)
+                crescent(moon, 28f * sx)
+            } else {
+                val center = Offset(296f * sx, 150f * sy)
+                drawCircle(sun.copy(alpha = 0.15f), 46f * sx, center)
+                drawCircle(sun, 30f * sx, center)
+            }
             // The hill line is the screen's own ground: the band runs into the page.
             drawPath(
                 Path().apply {
@@ -241,8 +251,18 @@ private val NightTop = Color(0xFF16234A)
 private val MorningTop = Color(0xFFDCE6F7)
 private val NightBand = Brush.verticalGradient(
     0f to NightTop,
-    0.6f to Color(0xFF3B4B86),
-    1f to Color(0xFFC9798A)
+    0.7f to Color(0xFF2A3566),
+    1f to Color(0xFF3B4B86)
+)
+
+// x, y (390 x 236 design units, clear of the date and title at the left), radius.
+private val BAND_STARS = listOf(
+    floatArrayOf(232f, 30f, 1.2f),
+    floatArrayOf(360f, 40f, 1f),
+    floatArrayOf(250f, 112f, 0.9f),
+    floatArrayOf(352f, 140f, 1.3f),
+    floatArrayOf(200f, 70f, 0.8f),
+    floatArrayOf(375f, 96f, 0.9f)
 )
 private val MorningBand = Brush.verticalGradient(
     0f to MorningTop,

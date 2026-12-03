@@ -55,7 +55,7 @@ fun SetupScreen(perms: List<Permission>, samsung: Boolean, onDone: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Let's make mornings quiet", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "30-Min needs a few permissions to cover the screen at the right moment. " +
+                "30 Min needs a few permissions to cover the screen at the right moment. " +
                     "Nothing leaves your phone.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -87,7 +87,7 @@ fun SetupScreen(perms: List<Permission>, samsung: Boolean, onDone: () -> Unit) {
         // APK ("restricted settings") until the user unlocks them in App info.
         if (!perms.all { it.granted }) {
             Text(
-                "Switch greyed out? Open Settings › Apps › 30-Min, tap ⋮, choose " +
+                "Switch greyed out? Open Settings › Apps › 30 Min, tap ⋮, choose " +
                     "Allow restricted settings, then try again.",
                 Modifier.padding(horizontal = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
@@ -172,13 +172,13 @@ private fun SamsungCard() {
             }
             Text(
                 buildAnnotatedString {
-                    append("Samsung can stop 30-Min overnight, and then no block starts. ")
-                    append("In Settings › Battery › Background usage limits, add 30-Min to ")
+                    append("Samsung can stop 30 Min overnight, and then no block starts. ")
+                    append("In Settings › Battery › Background usage limits, add 30 Min to ")
                     withStyle(strong) { append("Never sleeping apps") }
                     append(". In Power saving, turn off ")
                     withStyle(strong) { append("Limit apps and Home screen") }
                     append(". If you use a Sleep mode, don't let it ")
-                    withStyle(strong) { append("pause 30-Min") }
+                    withStyle(strong) { append("pause 30 Min") }
                     append(".")
                 },
                 style = MaterialTheme.typography.bodySmall,

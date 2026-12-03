@@ -159,17 +159,12 @@ fun BlockScreen(
     Surface(Modifier.fillMaxSize(), color = c.background) {
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             if (endedEarly) {
+                // On screen ~2 s (GOODBYE_MS): a glance, nothing to read. What the exit
+                // cost is on the confirm card; the new-time pick is on Today.
                 Text(
-                    if (night) {
-                        "Night block ended. Sleep well."
-                    } else if (freezes != null && freezes > 0) {
-                        "Block ended. Today is frozen, so your streak is safe. " +
-                            "Open 30-Min to pick a new time for today."
-                    } else {
-                        "Block ended early. See you tomorrow morning."
-                    },
+                    if (night) "Good night." else "Block ended.",
                     Modifier.align(Alignment.Center).padding(32.dp),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleLarge,
                     color = c.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -300,9 +295,7 @@ private fun DaybreakBlock(
 
         if (taps >= EXIT_TAPS) {
             ExitConfirm(
-                if (night) "tonight's" else "this morning's",
-                // Night exits are not counted: no streak or freeze to warn about.
-                if (night) "" else exitWarning(streak, freezes),
+                exitText(streak, freezes, night),
                 onEnd = onExit,
                 onKeep = { taps = 0 }
             )
@@ -327,24 +320,47 @@ private fun DaybreakPhone(ink: Color, onPhone: () -> Unit) {
     }
 }
 
+/** The exit card: a straight question, one line of why, an end button that names the cost. */
+data class ExitText(val title: String, val body: String, val end: String)
+
 /**
  * What an exit does to the streak. Unknown (still loading or unreadable) =
- * say nothing rather than guess.
+ * plain question, no guess. Night exits are not counted.
  */
-fun exitWarning(streak: Int?, freezes: Int?): String {
+fun exitText(streak: Int?, freezes: Int?, night: Boolean): ExitText {
     val has = streak != null && streak > 0
     return when {
-        freezes == null -> ""
+        night -> ExitText(
+            "End tonight's block?",
+            "Nights don't count. Your streak is safe.",
+            "End block"
+        )
 
-        freezes > 0 && has ->
-            "This uses your weekly freeze: your $streak-morning streak stays, " +
-                "and you can pick a new time for today. "
+        freezes == null -> ExitText("End this morning's block?", "", "End block")
 
-        freezes > 0 -> "This uses your weekly freeze. You can pick a new time for today. "
+        freezes < 1 && has -> ExitText(
+            "Lose your $streak-morning streak?",
+            "You already used this week's freeze.",
+            "Lose streak"
+        )
 
-        has -> "You already used this week's freeze, so your $streak-morning streak starts over. "
+        freezes < 1 -> ExitText(
+            "End this morning's block?",
+            "This week's freeze is already used.",
+            "End block"
+        )
 
-        else -> "You already used this week's freeze. "
+        has -> ExitText(
+            "Use your freeze?",
+            "Your $streak-morning streak stays. You can pick a new time after.",
+            "Use freeze"
+        )
+
+        else -> ExitText(
+            "Use your freeze?",
+            "One freeze a week. You can pick a new time after.",
+            "Use freeze"
+        )
     }
 }
 
@@ -418,7 +434,7 @@ private fun Tile(value: String, suffix: String, label: String, modifier: Modifie
  * which a service overlay has no token for.
  */
 @Composable
-private fun ExitConfirm(whose: String, warning: String, onEnd: () -> Unit, onKeep: () -> Unit) {
+private fun ExitConfirm(text: ExitText, onEnd: () -> Unit, onKeep: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Box(
         Modifier.fillMaxSize().background(c.scrim.copy(alpha = 0.6f))
@@ -432,14 +448,15 @@ private fun ExitConfirm(whose: String, warning: String, onEnd: () -> Unit, onKee
             color = c.surfaceContainerHigh
         ) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("End $whose block?", style = MaterialTheme.typography.titleLarge)
+                Text(text.title, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    warning + "Calls never need an exit: hold the Phone button.",
+                    listOf(text.body, "Need to call? Hold the phone button.")
+                        .filter { it.isNotEmpty() }.joinToString("\n"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.onSurfaceVariant
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onEnd) { Text("End block", color = c.onSurfaceVariant) }
+                    TextButton(onClick = onEnd) { Text(text.end, color = c.onSurfaceVariant) }
                     Button(onClick = onKeep) { Text("Keep going") }
                 }
             }

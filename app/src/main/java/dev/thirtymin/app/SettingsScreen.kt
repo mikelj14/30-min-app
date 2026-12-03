@@ -107,7 +107,7 @@ fun SettingsScreen(
             }
             Hint(
                 "The block starts at your first unlock from this time on. " +
-                    "Before it, 30-Min stays quiet. Up early? Pick a time for today on Today."
+                    "Before it, 30 Min stays quiet. Up early? Pick a time for today on Today."
             )
         }
 
