@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     // Permission states: re-read on every resume, the user may come back from Settings.
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var schedule by mutableStateOf(SessionStore.DEFAULT_SCHEDULE)
     private var nightOn by mutableStateOf(false)
     private var appTheme by mutableIntStateOf(UiModeManager.MODE_NIGHT_AUTO)
+    private var sunPlace by mutableStateOf<Pair<Double, Double>?>(null)
     private var bedtime by mutableStateOf(SessionStore.DEFAULT_BEDTIME)
     private var showSetup by mutableStateOf(false)
     private var showTutorial by mutableStateOf(false)
@@ -159,6 +161,10 @@ class MainActivity : ComponentActivity() {
                                     ::saveNight,
                                     appTheme,
                                     ::saveTheme,
+                                    sunPlace?.let { (lat, lon) ->
+                                        sunTimes(LocalDate.now(), lat, lon, ZoneId.systemDefault())
+                                    },
+                                    zoneCityName(),
                                     setupSummary(),
                                     onOpenSetup = { showSetup = true },
                                     onOpenTutorial = { showTutorial = true }
@@ -178,6 +184,9 @@ class MainActivity : ComponentActivity() {
         schedule = store.schedule
         nightOn = store.nightOn
         appTheme = store.theme
+        sunPlace = zoneCity(this)
+        // ponytail: checked on open only; an app left open over sunset switches on next open.
+        applyTheme()
         bedtime = store.bedtime
         // Alarms vanish on force-stop and permission revoke: re-set on every open.
         Alarms.scheduleDaily(this)
@@ -365,6 +374,24 @@ class MainActivity : ComponentActivity() {
     private fun saveTheme(mode: Int) {
         SessionStore(this).theme = mode
         appTheme = mode
+        applyTheme()
+    }
+
+    /** Auto = Morning or Night by the sun right now (time zone city); else the choice as is. */
+    private fun applyTheme() {
+        val store = SessionStore(this)
+        val mode = if (store.theme != UiModeManager.MODE_NIGHT_AUTO) {
+            store.theme
+        } else {
+            when (sunNight(this)) {
+                true -> UiModeManager.MODE_NIGHT_YES
+                false -> UiModeManager.MODE_NIGHT_NO
+                null -> UiModeManager.MODE_NIGHT_AUTO
+            }
+        }
+        // Only on change: each call can restart the activity.
+        if (mode == appliedMode) return
+        appliedMode = mode
         getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
 
@@ -442,3 +469,6 @@ private fun LostAlarmCard(onOpenSetup: () -> Unit) {
         }
     }
 }
+
+// Last mode given to UiModeManager in this process (-1 = none yet).
+private var appliedMode = -1

@@ -76,6 +76,8 @@ fun SettingsScreen(
     onNight: (Boolean, LocalTime) -> Unit,
     theme: Int,
     onTheme: (Int) -> Unit,
+    sun: Pair<LocalTime, LocalTime>?,
+    sunCity: String,
     setupSummary: String,
     onOpenSetup: () -> Unit,
     onOpenTutorial: () -> Unit
@@ -197,7 +199,20 @@ fun SettingsScreen(
                     ) { Text(label) }
                 }
             }
-            Hint("Auto follows your phone: Morning in light mode, Night in dark mode.")
+            when {
+                theme != UiModeManager.MODE_NIGHT_AUTO -> {}
+
+                sun != null -> {
+                    val (rise, set) = sun
+                    Hint(
+                        "Auto: Morning from sunrise (${rise.format(timeFormat)}) to sunset " +
+                            "(${set.format(timeFormat)}), Night after. Times for $sunCity, " +
+                            "from your phone's time zone."
+                    )
+                }
+
+                else -> Hint("Auto follows your phone: Morning in light mode, Night in dark mode.")
+            }
         }
 
         message?.let {
