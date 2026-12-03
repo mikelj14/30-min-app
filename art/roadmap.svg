@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 440" width="1280" height="440" role="img" aria-labelledby="t">
+  <title id="t">30 Min roadmap: v0.4 Daybreak done. Now: 12 testers for 14 days on Google Play. Next: public Google Play release, 16 stars on GitHub, then 30 Min Plus.</title>
+  <style>
+    .sans { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .glow { animation: pulse 3s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: .7; } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
+  </style>
+  <defs>
+    <radialGradient id="g" cx="390.0" cy="319.4" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF8A65" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#FF8A65" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="card"><rect width="1280" height="440" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="440" fill="#0D1430"/>
+    <rect width="1280" height="440" fill="url(#g)"/>
+    <g fill="#E9EEFA">
+      <circle cx="560" cy="60" r="1.3" opacity=".45"/><circle cx="720" cy="110" r="1" opacity=".35"/>
+      <circle cx="860" cy="50" r="1.2" opacity=".4"/><circle cx="1010" cy="90" r="1" opacity=".3"/>
+      <circle cx="1220" cy="60" r="1.3" opacity=".5"/><circle cx="1100" cy="40" r="1" opacity=".35"/>
+      <circle cx="640" cy="170" r="1.1" opacity=".3"/><circle cx="1240" cy="380" r="1" opacity=".3"/>
+    </g>
+    <text x="88" y="78" class="sans" font-size="15" font-weight="600" letter-spacing="3" fill="#FF8A65">ROADMAP</text>
+    <text x="86" y="128" class="sans" font-size="44" font-weight="700" letter-spacing="-1" fill="#E9EEFA">The road to Google Play</text>
+    <path d="M150,330 Q630.0,330 1110,160" fill="none" stroke="#3B4B86" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
+    <path d="M150,330 Q270.0,330 390.0,319.4" fill="none" stroke="#FF8A65" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="150.0" cy="330.0" r="13" fill="#FF8A65"/><path d="M144.0,330.0 l4,4.5 l8,-9" fill="none" stroke="#0D1430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><text x="150.0" y="380.0" text-anchor="middle" class="sans" font-size="21" font-weight="700" fill="#E9EEFA">v0.4 Daybreak</text><text x="150.0" y="406.0" text-anchor="middle" class="sans" font-size="16" fill="#A7B1CC">Redesign, night block, sounds</text><g class="glow"><circle cx="390.0" cy="319.4" r="34" fill="#FFE6C4" fill-opacity=".10"/><circle cx="390.0" cy="319.4" r="24" fill="#FFE6C4" fill-opacity=".2"/></g><circle cx="390.0" cy="319.4" r="15" fill="#FFF1DC"/><text x="390.0" y="273.4" text-anchor="middle" class="sans" font-size="13" font-weight="600" letter-spacing="2.5" fill="#FF8A65">WE ARE HERE</text><text x="390.0" y="369.4" text-anchor="middle" class="sans" font-size="21" font-weight="700" fill="#E9EEFA">12 testers · 14 days</text><text x="390.0" y="395.4" text-anchor="middle" class="sans" font-size="16" fill="#A7B1CC">Closed test on Google Play</text><circle cx="630.0" cy="287.5" r="11" fill="#0D1430" stroke="#A7B1CC" stroke-width="2"/><text x="630.0" y="337.5" text-anchor="middle" class="sans" font-size="21" font-weight="700" fill="#C9D0E3">Google Play</text><text x="630.0" y="363.5" text-anchor="middle" class="sans" font-size="16" fill="#A7B1CC">Free public release</text><circle cx="870.0" cy="234.4" r="13" fill="#0D1430" stroke="#A7B1CC" stroke-width="2"/><path d="M870.0,226.4 L872.0,231.6 L877.6,231.9 L873.2,235.5 L874.7,240.9 L870.0,237.8 L865.3,240.9 L866.8,235.5 L862.4,231.9 L868.0,231.6 Z" fill="#FFD6C7"/><text x="870.0" y="284.4" text-anchor="middle" class="sans" font-size="21" font-weight="700" fill="#C9D0E3">16 stars on GitHub</text><text x="870.0" y="310.4" text-anchor="middle" class="sans" font-size="16" fill="#A7B1CC">Star the repo to help</text><circle cx="1110.0" cy="160.0" r="11" fill="#0D1430" stroke="#A7B1CC" stroke-width="2"/><text x="1110.0" y="210.0" text-anchor="middle" class="sans" font-size="21" font-weight="700" fill="#C9D0E3">30 Min Plus</text><text x="1110.0" y="236.0" text-anchor="middle" class="sans" font-size="16" fill="#A7B1CC">Extras, core stays free</text>
+  </g>
+</svg>

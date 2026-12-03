@@ -29,6 +29,7 @@ to join.
 - Closed test with 12+ testers for 14 days
 - Fixes and polish from tester feedback
 - Public release on Google Play, free
+- 16 stars on GitHub: [star the repo](https://github.com/mikelj14/30-min-app/stargazers) if it sounds useful
 - Privacy policy page (short, because the app collects nothing)
 
 ## Later: 30 Min Plus

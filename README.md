@@ -36,6 +36,24 @@ phone is yours again, and the app counts the morning toward your streak.
 - **Private by design.** No account, no ads, no tracking. The app has no internet
   permission at all, so your data never leaves the phone.
 
+## Roadmap
+
+<p align="center">
+  <img src="art/status.svg" alt="Now: finding 12 Android testers for a 14-day closed test on Google Play. Next: free on Google Play, then 16 stars and 30 Min Plus.">
+</p>
+
+<p align="center">
+  <img src="art/roadmap.svg" alt="Roadmap: v0.4 Daybreak done. Now: 12 testers for 14 days on Google Play. Next: public Google Play release, 16 stars on GitHub, then 30 Min Plus.">
+</p>
+
+Two goals right now:
+
+- **Google Play.** Google asks for 12 Android testers who keep the app for
+  14 days before it can go public. Have an Android phone (Android 12 or newer)?
+  Join the test: see the [roadmap](ROADMAP.md).
+- **16 stars.** If 30 Min sounds useful, a star helps other people find it:
+  [![Stars](https://img.shields.io/github/stars/mikelj14/30-min-app?style=social)](https://github.com/mikelj14/30-min-app/stargazers)
+
 ## Install
 
 Android 12 or newer. Not on the Play Store yet, so you install it from here:
@@ -50,9 +68,6 @@ Settings › Apps › 30 Min, tap ⋮ (top right), choose **Allow restricted set
 then try again. Android does this for apps installed from a file.
 
 To update, install the newer `.apk` the same way. Your history stays.
-
-**Testers wanted:** 30 Min is heading to Google Play and needs Android testers.
-See the [roadmap](ROADMAP.md) for what's next and how to join.
 
 Found a bug or have an idea? [Open an issue](https://github.com/mikelj14/30-min-app/issues/new/choose).
 The app version is at the bottom of its Settings tab.
