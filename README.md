@@ -50,7 +50,7 @@ Two goals right now:
 
 - **Google Play.** Google asks for 12 Android testers who keep the app for
   14 days before it can go public. Have an Android phone (Android 12 or newer)?
-  Join the test: see the [roadmap](ROADMAP.md).
+  **[Sign up as a tester](https://forms.gle/3bMceFGugntyh27s6)** (2 minutes).
 - **16 stars.** If 30 Min sounds useful, a star helps other people find it:
   [![Stars](https://img.shields.io/github/stars/mikelj14/30-min-app?style=social)](https://github.com/mikelj14/30-min-app/stargazers)
 
