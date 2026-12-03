@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag like v0.2.0 on a commit that is already on main:
 #   git tag v0.2.0 && git push origin v0.2.0
-# Result: a GitHub Release with a signed APK and its sha256 checksum.
+# Result: a GitHub Release with a signed APK and its sha256 checksum, plus a
+# signed app bundle (.aab) for Google Play as a run artifact.
 on:
   push:
     tags: ["v[0-9]*.[0-9]*.[0-9]*"]
@@ -63,12 +64,12 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       # v0.2.0 -> -PappVersion=0.2.0 -> versionName 0.2.0, versionCode 200.
-      - name: Test and build signed APK
+      - name: Test and build signed APK and app bundle
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest assembleRelease -PappVersion="${GITHUB_REF_NAME#v}"
+        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest assembleRelease bundleRelease -PappVersion="${GITHUB_REF_NAME#v}"
 
       # Fails if the APK is unsigned or the signature is broken; prints the
       # certificate fingerprint, which must stay the same for every release.
@@ -78,6 +79,19 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep SHA-256
           sha256sum "$apk" > "$apk.sha256"
+          # The bundle is signed with the same key (Play's upload key).
+          aab="30-min-$GITHUB_REF_NAME.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$aab"
+          jarsigner -verify "$aab" | grep -q "jar verified" || { echo "::error::AAB not signed"; exit 1; }
+
+      # For the Play Console upload. Not on the GitHub Release: a bundle can't be
+      # installed directly, so it would only confuse people looking for the APK.
+      - name: Upload app bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-${{ github.ref_name }}
+          path: 30-min-${{ github.ref_name }}.aab
+          retention-days: 90
 
       # R8 renames classes; this file turns a release crash stack back into
       # real names. Kept 90 days in the run, not attached to the release.
