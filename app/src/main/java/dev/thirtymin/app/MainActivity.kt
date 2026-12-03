@@ -247,12 +247,13 @@ class MainActivity : ComponentActivity() {
             "Usage access",
             "Brings the block back as soon as you leave the phone app.",
             canSeeUsage,
-            required = false
+            required = false,
+            skippable = true
         ) { openAppSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
     )
 
     private fun setupSummary(): String {
-        val missing = permissions().count { !it.granted }
+        val missing = permissions().count { !it.granted && !it.skippable }
         return when (missing) {
             0 -> "All permissions ready"
             1 -> "1 permission needs attention"
