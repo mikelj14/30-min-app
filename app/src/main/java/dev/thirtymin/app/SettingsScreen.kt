@@ -197,7 +197,10 @@ fun SettingsScreen(
                     ) { Text(label) }
                 }
             }
-            Hint("Auto follows your phone: Morning in light mode, Night in dark mode.")
+            Hint(
+                "Auto follows your phone: Morning in light mode, Night in dark mode. " +
+                    "To switch at sunset, set your phone's dark mode to Sunset to sunrise."
+            )
         }
 
         message?.let {
