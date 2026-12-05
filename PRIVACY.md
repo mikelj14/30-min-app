@@ -35,6 +35,7 @@ sunset. This happens on the phone; the time zone is not stored or sent.
 | Foreground service | Keeps the block running while it is on screen |
 | Notifications | Shows a notice while a block runs, and the bedtime reminder |
 | Run at startup | Sets your alarms again after the phone restarts |
+| Vibration | A short buzz for each emergency-exit tap and when the phone button is dragged far enough |
 | Usage access (optional) | Brings the block back right after you leave the phone app or an allowed app during a block. Used only on the phone; nothing is recorded |
 | See installed apps | Lists your apps so you can pick which ones are allowed during a block. The list stays on the phone |
 

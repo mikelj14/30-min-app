@@ -3,8 +3,14 @@ package dev.thirtymin.app
 import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -13,13 +19,19 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDateTime
@@ -229,3 +241,39 @@ fun sunNight(context: Context): Boolean? {
 val Frost: Color
     @Composable @ReadOnlyComposable
     get() = if (LocalDaybreak.current) Color(0xFF9CC5E0) else Color(0xFF3F7FAE)
+
+/** A running streak's flame: warm orange, apart from the amber accent (3:1 on cream). */
+val Flame: Color
+    @Composable @ReadOnlyComposable
+    get() = if (LocalDaybreak.current) Color(0xFFFFA05C) else Color(0xFFD9620F)
+
+/**
+ * Flame beside a streak of 1 or more; pops in when the streak starts, shrinks away at 0.
+ * Bottom sits on the text baseline when used with alignBy in a Row.
+ */
+@Composable
+fun StreakFlame(streak: Int, size: Dp, modifier: Modifier = Modifier, keepSpace: Boolean = false) {
+    // Bounce in, but leave with a short plain shrink: a spring towards 0 overshoots
+    // below it, flipping and flickering the flame on its way out.
+    val scale by animateFloatAsState(
+        if (streak > 0) 1f else 0f,
+        if (streak > 0) {
+            spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            tween(150)
+        },
+        label = "flame"
+    )
+    // keepSpace: centred layouts keep the slot, so nothing beside it jumps sideways.
+    if (streak == 0 && scale == 0f && !keepSpace) return
+    Icon(
+        painterResource(R.drawable.ic_local_fire_department),
+        contentDescription = null,
+        modifier.size(size).graphicsLayer {
+            scaleX = scale.coerceAtLeast(0f)
+            scaleY = scale.coerceAtLeast(0f)
+            transformOrigin = TransformOrigin(0.5f, 1f)
+        },
+        tint = Flame
+    )
+}

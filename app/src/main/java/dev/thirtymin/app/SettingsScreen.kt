@@ -30,6 +30,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +67,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -98,6 +101,7 @@ fun SettingsScreen(
     sun: Pair<LocalTime, LocalTime>?,
     sunCity: String,
     setupSummary: String,
+    snackbar: SnackbarHostState,
     onOpenSetup: () -> Unit,
     onOpenTutorial: () -> Unit
 ) {
@@ -106,25 +110,25 @@ fun SettingsScreen(
     var picking by remember { mutableStateOf(false) }
     var pickingBedtime by remember { mutableStateOf(false) }
     var pickingApps by remember { mutableStateOf(false) }
-    // null = nothing to say yet; error = shown in the error color.
-    var message by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val is24h = DateFormat.is24HourFormat(LocalContext.current)
     val timeFormat = DateTimeFormatter.ofPattern(if (is24h) "H:mm" else "h:mm a")
-    val report = { problem: String?, ok: String ->
-        error = problem != null
-        message = problem ?: ok
+    // A control shows its own new state, so success says nothing; a problem or a
+    // tip goes in a snackbar, seen wherever the screen is scrolled to.
+    val tell: (String) -> Unit = { text ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(text)
+        }
     }
-    val save = {
-        report(
-            onSave(start, minutes.roundToInt()),
-            "Saved. To change only today, use the Today screen."
-        )
+    val report = { problem: String? -> problem?.let { tell(it) } }
+    val save: () -> Unit = {
+        tell(onSave(start, minutes.roundToInt()) ?: "Saved. To change only today, use Today.")
     }
     val saveNight = { on: Boolean, at: LocalTime ->
-        report(if (onNight(on, at)) null else NOT_SAVED, "Saved.")
+        report(if (onNight(on, at)) null else NOT_SAVED)
     }
-    val savePlan = { on: Boolean, days: Set<DayOfWeek> -> report(onPlan(on, days), "Saved.") }
+    val savePlan = { on: Boolean, days: Set<DayOfWeek> -> report(onPlan(on, days)) }
 
     Column(
         Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
@@ -133,7 +137,9 @@ fun SettingsScreen(
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
         Section("Morning block") {
-            SwitchCard("Block after waking", plan.on) { savePlan(it, plan.days) }
+            SwitchCard("Block after waking", plan.on, R.drawable.ic_wb_twilight) {
+                savePlan(it, plan.days)
+            }
             if (plan.on) {
                 DayPicker(plan.days) { savePlan(true, it) }
                 Hint(daysSummary(plan.days, "Morning block"))
@@ -143,8 +149,12 @@ fun SettingsScreen(
             // A change after today's start (or after today's block) waits for tomorrow.
             planToday?.let { blocks ->
                 Hint(
-                    "Starts tomorrow. Today: " +
-                        if (blocks) "block from ${start.format(timeFormat)}." else "day off."
+                    "From tomorrow. " +
+                        if (blocks) {
+                            "Today's ${start.format(timeFormat)} block stays."
+                        } else {
+                            "Today stays a day off."
+                        }
                 )
             }
         }
@@ -153,85 +163,43 @@ fun SettingsScreen(
             TimeTile("From", start.format(timeFormat), Modifier.fillMaxWidth()) {
                 picking = true
             }
-            Hint(
-                "The block starts at your first unlock from this time on. " +
-                    "Before it, 30 Min stays quiet. Up early? Pick a time for today on Today."
-            )
+            Hint("Starts at your first unlock after this time.")
         }
 
         if (plan.on) {
             Section("Block length") {
-                Card {
-                    Column(
-                        Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)
-                    ) {
-                        val m = minutes.roundToInt()
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                formatMinutes(m),
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.headlineLarge
-                            )
-                            Text(
-                                "Unlock ${start.format(timeFormat)} → free " +
-                                    start.plusMinutes(m.toLong()).format(timeFormat),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Slider(
-                            value = minutes,
-                            onValueChange = { minutes = it },
-                            onValueChangeFinished = save,
-                            valueRange = MINUTES_RANGE,
-                            // 5-minute stops: 5, 10, ... 120 (steps = stops between the ends).
-                            steps = (BLOCK_MINUTES.last - BLOCK_MINUTES.first) / 5 - 1,
-                            thumb = { Thumb() },
-                            track = {
-                                Track(
-                                    (minutes - BLOCK_MINUTES.first) /
-                                        (BLOCK_MINUTES.last - BLOCK_MINUTES.first)
-                                )
-                            }
-                        )
-                        Row(Modifier.fillMaxWidth()) {
-                            SmallLabel("${BLOCK_MINUTES.first} min", Modifier.weight(1f))
-                            SmallLabel("${BLOCK_MINUTES.last} min")
-                        }
-                    }
-                }
+                LengthCard(minutes, start, timeFormat, { minutes = it }, save)
             }
         }
 
         Section("Night block") {
-            SwitchCard("Block 1 hour at bedtime", nightOn) { saveNight(it, bedtime) }
+            SwitchCard("Block 1 hour at bedtime", nightOn, R.drawable.ic_bedtime) {
+                saveNight(it, bedtime)
+            }
             if (nightOn) {
                 TimeTile("Bedtime", bedtime.format(timeFormat), Modifier.fillMaxWidth()) {
                     pickingBedtime = true
                 }
                 DayPicker(nightDays) {
-                    report(if (onNightDays(it)) null else NOT_SAVED, "Saved.")
+                    report(if (onNightDays(it)) null else NOT_SAVED)
                 }
+                Hint(daysSummary(nightDays, "Night block"))
+            }
+            Hint("Starts at your first unlock after ${bedtime.format(timeFormat)}. Streak safe.")
+            Details("Details") {
                 Hint(
-                    daysSummary(nightDays, "Night block") +
-                        ". Days refer to the evening you go to bed, even after midnight."
+                    "Ends early at your next alarm or wake time. Reminder 15 min before. " +
+                        "Days mean the evening you go to bed.",
+                    inset = 0.dp
                 )
             }
-            Hint(
-                "Your first unlock after bedtime blocks the phone for 1 hour. It ends sooner at " +
-                    "your next alarm or before your wake time. A reminder comes 15 min before. " +
-                    "Exiting is free: nights are not in your streak."
-            )
         }
 
         Section("Block start") {
             SwitchCard("Interrupt distractions", pauseMedia) {
-                report(if (onPauseMedia(it)) null else NOT_SAVED, "Saved.")
+                report(if (onPauseMedia(it)) null else NOT_SAVED)
             }
-            Hint(
-                "Pause playing media and return to the home screen when a block starts. " +
-                    "Skipped during a call."
-            )
+            Hint("Pauses music and video, then goes Home. Not during calls.")
         }
 
         Section("Allowed apps") {
@@ -253,10 +221,7 @@ fun SettingsScreen(
                     }
                 ) { pickingApps = true }
             }
-            Hint(
-                "Open these from the block screen without ending the block or losing your " +
-                    "streak. Leave them and the block comes back."
-            )
+            Hint("Open them from the block screen. Leave, and the block comes back.")
         }
 
         Section("Appearance") {
@@ -290,15 +255,6 @@ fun SettingsScreen(
             }
         }
 
-        message?.let {
-            val c = MaterialTheme.colorScheme
-            Text(
-                it,
-                Modifier.padding(horizontal = 4.dp),
-                color = if (error) c.error else c.tertiary
-            )
-        }
-
         Section("This phone") {
             Card {
                 Column {
@@ -310,7 +266,7 @@ fun SettingsScreen(
                     LinkRow(
                         R.drawable.ic_lightbulb,
                         "How it works",
-                        "Unlock, calls, exit and streaks, with practice",
+                        "Unlock, calls, allowed apps, exit and streaks",
                         onOpenTutorial
                     )
                     HorizontalDivider(
@@ -344,7 +300,7 @@ fun SettingsScreen(
             allowedApps,
             usageAccess,
             onOpenUsageAccess,
-            onChange = { report(if (onAllowedApps(it)) null else NOT_SAVED, "Saved.") },
+            onChange = { report(if (onAllowedApps(it)) null else NOT_SAVED) },
             onDismiss = { pickingApps = false }
         )
     }
@@ -389,14 +345,28 @@ private fun daysSummary(days: Set<DayOfWeek>, what: String): String = when (days
 
 /** Title + switch on one card; the whole row toggles. */
 @Composable
-private fun SwitchCard(title: String, on: Boolean, onChange: (Boolean) -> Unit) = Card {
+private fun SwitchCard(
+    title: String,
+    on: Boolean,
+    @DrawableRes icon: Int? = null,
+    onChange: (Boolean) -> Unit
+) = Card {
     Row(
         Modifier
             .fillMaxWidth()
             .toggleable(on, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Sun for mornings, moon for nights: the two blocks told apart at a glance.
+        icon?.let {
+            Icon(
+                painterResource(it),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         Switch(on, onCheckedChange = null)
     }
@@ -460,6 +430,50 @@ private fun LinkRow(@DrawableRes icon: Int, title: String, hint: String, onClick
     Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = tint)
 }
 
+/** Block length slider with the "Unlock 6:00 → free 6:30" line: Settings and first run. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LengthCard(
+    minutes: Float,
+    start: LocalTime,
+    timeFormat: DateTimeFormatter,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit
+) = Card {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
+        val m = minutes.roundToInt()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(
+                formatMinutes(m),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineLarge
+            )
+            Text(
+                "Unlock ${start.format(timeFormat)} → free " +
+                    start.plusMinutes(m.toLong()).format(timeFormat),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = minutes,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            valueRange = MINUTES_RANGE,
+            // 5-minute stops: 5, 10, ... 120 (steps = stops between the ends).
+            steps = (BLOCK_MINUTES.last - BLOCK_MINUTES.first) / 5 - 1,
+            thumb = { Thumb() },
+            track = {
+                Track((minutes - BLOCK_MINUTES.first) / (BLOCK_MINUTES.last - BLOCK_MINUTES.first))
+            }
+        )
+        Row(Modifier.fillMaxWidth()) {
+            SmallLabel("${BLOCK_MINUTES.first} min", Modifier.weight(1f))
+            SmallLabel("${BLOCK_MINUTES.last} min")
+        }
+    }
+}
+
 /** Design 1e slider: 24 dp accent dot with a soft 6 dp halo. */
 @Composable
 private fun Thumb() {
@@ -511,7 +525,7 @@ private fun Card(content: @Composable () -> Unit) = Surface(
 )
 
 @Composable
-private fun TimeTile(label: String, time: String, modifier: Modifier, onClick: () -> Unit) {
+fun TimeTile(label: String, time: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = modifier,

@@ -15,6 +15,9 @@ does too. Have an idea? [Open an issue](https://github.com/mikelj14/30-min-app/i
   sounds, and the new name and icon.
 - **v0.5: your days.** Pick the days each block runs, turn the morning block
   off, allowed apps during a block, and media pauses when a block starts.
+  Easier to learn: a clearer setup, picking your wake time on first launch, a
+  hands-on tutorial (allowed apps, the streak freeze), drag to call, a buzz on
+  each exit tap, and a flame for a running streak.
 
 ## Now: testers wanted
 

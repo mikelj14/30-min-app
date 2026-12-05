@@ -102,6 +102,12 @@ fun HomeScreen(
                         ),
                         modifier = Modifier.alignByBaseline()
                     )
+                    // Flame sits on the baseline, between the number and its words.
+                    StreakFlame(
+                        stats.streak,
+                        36.dp,
+                        Modifier.padding(start = 6.dp).alignBy { it.measuredHeight }
+                    )
                     Text(
                         if (stats.streak == 1) "  sunrise in a row" else "  sunrises in a row",
                         style = MaterialTheme.typography.titleMedium,
@@ -127,7 +133,7 @@ fun HomeScreen(
                     R.drawable.ic_wb_twilight,
                     c.primary,
                     "Today ${today.start.format(time)}",
-                    "First unlock from ${today.start.format(time)} · ${schedule.minutes} min",
+                    "${schedule.minutes} min from your first unlock",
                     pick
                 )
 
@@ -143,7 +149,7 @@ fun HomeScreen(
                     R.drawable.ic_wb_twilight,
                     c.primary,
                     if (today.next == null) "Morning block is off" else "Day off today",
-                    "No block today. Want one anyway? Tap Change.",
+                    "No block today, unless you pick a time.",
                     pick
                 )
 
@@ -159,8 +165,7 @@ fun HomeScreen(
                     R.drawable.ic_wb_twilight,
                     c.primary,
                     "${dayName(today.next, date)} ${schedule.start.format(time)}",
-                    "First unlock from ${schedule.start.format(time)} · ${schedule.minutes} min" +
-                        if (today.canPick) ". Want one today? Tap Change." else "",
+                    "${schedule.minutes} min from your first unlock",
                     pick
                 )
             }
@@ -174,19 +179,8 @@ fun HomeScreen(
                 )
             }
 
-            // IntrinsicSize.Min + fillMaxHeight: both tiles as tall as the taller one.
-            Row(
-                Modifier.height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                StatTile("${stats.longest}", "Longest streak", Modifier.weight(1f).fillMaxHeight())
-                StatTile(
-                    "${stats.mornings}",
-                    "Mornings completed",
-                    Modifier.weight(1f).fillMaxHeight()
-                )
-            }
-            StatTile(protectedTime(stats.minutes), "Time protected", Modifier.fillMaxWidth())
+            // Before the first finished morning these would only be zeros.
+            if (stats.mornings > 0) StatTiles(stats)
         }
     }
 
@@ -203,6 +197,16 @@ fun HomeScreen(
             }
         )
     }
+}
+
+/** Longest, completed, time protected. IntrinsicSize.Min: both top tiles as tall as the taller. */
+@Composable
+private fun StatTiles(stats: HomeStats) {
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatTile("${stats.longest}", "Longest streak", Modifier.weight(1f).fillMaxHeight())
+        StatTile("${stats.mornings}", "Mornings completed", Modifier.weight(1f).fillMaxHeight())
+    }
+    StatTile(protectedTime(stats.minutes), "Time protected", Modifier.fillMaxWidth())
 }
 
 /**

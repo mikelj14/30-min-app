@@ -36,6 +36,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private var bedtime by mutableStateOf(SessionStore.DEFAULT_BEDTIME)
     private var showSetup by mutableStateOf(false)
     private var showTutorial by mutableStateOf(false)
+    private var showWake by mutableStateOf(false)
 
     // Bumped on resume and on every SessionStore change (also from the service:
     // block start, exit, end), so Today re-reads it. Resume matters too: an app
@@ -102,6 +105,8 @@ class MainActivity : ComponentActivity() {
         showSetup = !(canOverlay && canAlarm)
         // Once, right after setup (or on the first open after an update that added it).
         showTutorial = !SessionStore(this).tutorialSeen
+        // First run only: pick the wake time before learning how blocks work.
+        showWake = showTutorial
         setContent {
             ThirtyMinTheme {
                 var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
@@ -109,15 +114,35 @@ class MainActivity : ComponentActivity() {
                 val history = remember { HistoryDb.get(this@MainActivity).sessions().safeAll() }
                 val rows by history.collectAsState(emptyList())
                 BackHandler(enabled = showSetup) { showSetup = false }
-                BackHandler(enabled = showTutorial && !showSetup, onBack = ::closeTutorial)
+                BackHandler(enabled = showWake && !showSetup) { showWake = false }
+                BackHandler(
+                    enabled = showTutorial && !showSetup && !showWake,
+                    onBack = ::closeTutorial
+                )
+                val snackbar = remember { SnackbarHostState() }
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
+                    snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = { if (!showSetup && !showTutorial) NavBar(tab) { tab = it } }
                 ) { insets ->
                     // Pager pages fill the screen: outside the scrolling column.
-                    if (showTutorial && !showSetup) {
+                    if (showTutorial && !showSetup && !showWake) {
                         Box(Modifier.fillMaxSize().padding(insets)) {
-                            TutorialScreen(schedule) {
+                            TutorialScreen(
+                                schedule,
+                                allowedApps,
+                                canSeeUsage,
+                                { openAppSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
+                                {
+                                    if (!saveAllowedApps(it)) {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Couldn't save. Try again.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            ) {
                                 closeTutorial()
                                 tab = Tab.TODAY
                             }
@@ -125,14 +150,14 @@ class MainActivity : ComponentActivity() {
                         return@Scaffold
                     }
                     // key: each destination gets its own scroll position, starting at the top.
-                    key(showSetup, tab) {
+                    key(showSetup, showWake, tab) {
                         Column(
                             Modifier
                                 .fillMaxSize()
                                 // Today's sky band runs up behind the status bar itself.
                                 // ponytail: drops side insets too; fine in portrait (they are 0).
                                 .padding(
-                                    if (!showSetup && tab == Tab.TODAY) {
+                                    if (!showSetup && !showWake && tab == Tab.TODAY) {
                                         PaddingValues(bottom = insets.calculateBottomPadding())
                                     } else {
                                         insets
@@ -144,6 +169,10 @@ class MainActivity : ComponentActivity() {
                                 showSetup -> SetupScreen(permissions(), isSamsung()) {
                                     showSetup = false
                                     tab = Tab.TODAY
+                                }
+
+                                showWake -> WakeStep(schedule, ::saveSchedule) {
+                                    showWake = false
                                 }
 
                                 tab == Tab.TODAY -> Today(rows) { tab = Tab.HISTORY }
@@ -181,6 +210,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     zoneCityName(),
                                     setupSummary(),
+                                    snackbar,
                                     onOpenSetup = { showSetup = true },
                                     onOpenTutorial = { showTutorial = true }
                                 )
@@ -266,7 +296,7 @@ class MainActivity : ComponentActivity() {
             // App info page, not the direct exemption request: Play restricts that one.
         ) { openAppSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
         Permission(
-            R.drawable.ic_call,
+            R.drawable.ic_smartphone,
             "Usage access",
             "Brings the block back as soon as you leave the phone app or an allowed app.",
             canSeeUsage,

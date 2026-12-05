@@ -1,13 +1,18 @@
 package dev.thirtymin.app
 
+import android.os.Build
+import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,14 +25,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 /**
  * One checklist row. [required]: the block cannot work without it.
@@ -50,8 +69,8 @@ class Permission(
  */
 @Composable
 fun SetupScreen(perms: List<Permission>, samsung: Boolean, onDone: () -> Unit) {
-    val ready = perms.count { it.granted }
-    val canStart = perms.filter { it.required }.all { it.granted }
+    val needed = perms.filter { it.required }
+    val missing = needed.count { !it.granted }
     Column(
         Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -65,50 +84,117 @@ fun SetupScreen(perms: List<Permission>, samsung: Boolean, onDone: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        // The bar tracks only what Start waits for.
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LinearProgressIndicator(
-                progress = { ready / perms.size.toFloat() },
+                progress = { (needed.size - missing) / needed.size.toFloat() },
                 modifier = Modifier.weight(1f).height(4.dp),
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 drawStopIndicator = {}
             )
             Text(
-                "$ready of ${perms.size} ready",
+                if (missing ==
+                    0
+                ) {
+                    "Ready to start"
+                } else {
+                    "${needed.size - missing} of ${needed.size} needed"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Group("Needed to start", needed)
+        Group("Makes blocks reliable", perms.filter { !it.required })
+        // Android 13+ locks some settings for apps installed from a downloaded
+        // APK ("restricted settings") until the user unlocks them in App info.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !perms.all { it.granted }) {
+            Details("Switch greyed out?") {
+                Text(
+                    "Open Settings › Apps › 30 Min, tap ⋮, choose Allow restricted settings, " +
+                        "then try again.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (samsung) SamsungCard()
+        Button(
+            onClick = onDone,
+            enabled = missing == 0,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            colors =
+                ButtonDefaults.buttonColors(
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+        ) {
+            Text(
+                when (missing) {
+                    0 -> "Start my mornings"
+                    1 -> "Allow 1 more to start"
+                    else -> "Allow $missing more to start"
+                },
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
+}
+
+@Composable
+private fun Group(title: String, perms: List<Permission>) {
+    if (perms.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            Modifier.padding(start = 4.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainer
         ) {
             Column(Modifier.padding(vertical = 4.dp)) { perms.forEach { Row(it) } }
         }
-        // Android 13+ locks some settings for apps installed from a downloaded
-        // APK ("restricted settings") until the user unlocks them in App info.
-        if (!perms.all { it.granted }) {
+    }
+}
+
+/** A one-line question that opens its answer: help stays one tap away, not on screen. */
+@Composable
+fun Details(title: String, content: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val c = MaterialTheme.colorScheme
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = if (open) "Hide" else "Show") { open = !open }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                "Switch greyed out? Open Settings › Apps › 30 Min, tap ⋮, choose " +
-                    "Allow restricted settings, then try again.",
-                Modifier.padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                title,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = c.onSurfaceVariant
+            )
+            val turn by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                Modifier.rotate(turn),
+                tint = c.onSurfaceVariant
             )
         }
-        if (samsung) SamsungCard()
-        Button(
-            onClick = onDone,
-            enabled = canStart,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors =
-                ButtonDefaults.buttonColors(
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContentColor = MaterialTheme.colorScheme.outline
-                )
-        ) { Text("Start my mornings", style = MaterialTheme.typography.titleMedium) }
+        AnimatedVisibility(open) {
+            Box(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)) { content() }
+        }
     }
 }
 
@@ -128,20 +214,6 @@ private fun Row(p: Permission) {
                 style = MaterialTheme.typography.bodySmall,
                 color = c.onSurfaceVariant
             )
-            if (p.skippable) {
-                Surface(
-                    Modifier.padding(top = 6.dp),
-                    shape = CircleShape,
-                    color = c.surfaceContainerHigh
-                ) {
-                    Text(
-                        "Not mandatory",
-                        Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.onSurfaceVariant
-                    )
-                }
-            }
         }
         if (p.granted) {
             Surface(Modifier.size(40.dp), shape = CircleShape, color = c.tertiaryContainer) {
@@ -166,42 +238,103 @@ private fun Row(p: Permission) {
     }
 }
 
-/** No API can check these Samsung settings, so this only explains them. */
+/**
+ * No API can check these Samsung settings, so this only explains them. Folded
+ * by default, but its heading always shows on a Samsung phone.
+ */
 @Composable
 private fun SamsungCard() {
     val c = MaterialTheme.colorScheme
     val strong = SpanStyle(color = c.onSurface, fontWeight = FontWeight.SemiBold)
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = c.surfaceContainerLow,
-        border = BorderStroke(1.dp, c.outlineVariant)
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_lightbulb),
-                    contentDescription = null,
-                    tint = c.primary
-                )
-                Text("On a Samsung Galaxy?", style = MaterialTheme.typography.titleSmall)
-            }
+    val steps = listOf(
+        buildAnnotatedString {
+            append("Settings › Battery › Background usage limits: add 30 Min to ")
+            withStyle(strong) { append("Never sleeping apps") }
+            append(".")
+        },
+        buildAnnotatedString {
+            append("Power saving: turn off ")
+            withStyle(strong) { append("Limit apps and Home screen") }
+            append(".")
+        },
+        buildAnnotatedString {
+            append("Sleep mode, if you use it: don't let it ")
+            withStyle(strong) { append("pause 30 Min") }
+            append(".")
+        }
+    )
+    Details("On a Samsung? 3 settings to check") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                buildAnnotatedString {
-                    append("Samsung can stop 30 Min overnight, and then no block starts. ")
-                    append("In Settings › Battery › Background usage limits, add 30 Min to ")
-                    withStyle(strong) { append("Never sleeping apps") }
-                    append(". In Power saving, turn off ")
-                    withStyle(strong) { append("Limit apps and Home screen") }
-                    append(". If you use a Sleep mode, don't let it ")
-                    withStyle(strong) { append("pause 30 Min") }
-                    append(".")
-                },
+                "Samsung can stop 30 Min overnight, and then no block starts.",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.onSurfaceVariant
             )
+            steps.forEachIndexed { i, step ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "${i + 1}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.primary
+                    )
+                    Text(
+                        step,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant
+                    )
+                }
+            }
         }
+    }
+}
+
+/**
+ * First run only, after the permissions: the one choice the whole app hangs on.
+ * Same controls as Settings; Continue saves through the same path.
+ */
+@Composable
+fun WakeStep(saved: Schedule, onSave: (LocalTime, Int) -> String?, onDone: () -> Unit) {
+    var start by rememberSaveable { mutableStateOf(saved.start) }
+    var minutes by rememberSaveable { mutableFloatStateOf(saved.minutes.toFloat()) }
+    var picking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val is24h = DateFormat.is24HourFormat(LocalContext.current)
+    val timeFormat = DateTimeFormatter.ofPattern(if (is24h) "H:mm" else "h:mm a")
+    Column(
+        Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Text("When does your morning start?", style = MaterialTheme.typography.headlineMedium)
+        TimeTile("Wake time", start.format(timeFormat), Modifier.fillMaxWidth()) { picking = true }
+        LengthCard(minutes, start, timeFormat, { minutes = it }, {})
+        Text(
+            "Your first unlock after the wake time starts the block. You can change both " +
+                "later in Settings.",
+            Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        error?.let {
+            Text(it, Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.error)
+        }
+        Button(
+            onClick = {
+                error = onSave(start, minutes.roundToInt())
+                if (error == null) onDone()
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp)
+        ) { Text("Continue", style = MaterialTheme.typography.titleMedium) }
+    }
+    if (picking) {
+        TimeSheet(
+            title = "Wake time",
+            initial = start,
+            is24h = is24h,
+            onDismiss = { picking = false },
+            onPick = {
+                start = it
+                picking = false
+            }
+        )
     }
 }

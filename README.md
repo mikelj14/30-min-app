@@ -16,28 +16,32 @@ with a countdown. No apps, no feeds, no messages until it runs out. Then your
 phone is yours again, and the app counts the morning toward your streak.
 
 - **You pick a wake time and the length.** For example: block 30 minutes, starting
-  the first time I unlock from 07:00 on. Any length from 5 to 120 minutes.
+  the first time I unlock from 07:00 on. Any length from 5 to 120 minutes. You pick
+  both during setup, and can change them any time in Settings.
 - **Your days.** Pick the days the morning block runs, say every day but Friday
   and Saturday, or turn it off for a while. Days off never break your streak, and
   changing your days later never rewrites past ones.
 - **Up early, or need a second try?** Pick a different start time for today on the
   Today screen. Pick a time that already passed and the block starts now.
-- **Calls still work.** Press and hold the phone button to open the dialer.
+- **Calls still work.** Drag the phone button out of its circle to open the dialer.
 - **Allowed apps.** Pick a few apps that still work during a block, like music or
   meditation. Tap one on the block screen to use it; leave it and the block comes
   back. Needs Usage access.
 - **Interrupt distractions.** When a block starts, playing music or video pauses
   and the app you were in goes to the home screen. On by default, off in Settings.
-- **There's a way out.** Tap the exit button 5 times and confirm. The first exit in a
-  week only freezes your streak, and you can pick a new time for today's block. A
-  second exit that week breaks it, so it's there for real emergencies.
+- **There's a way out.** Tap the exit button 5 times (each tap buzzes) and confirm.
+  The first exit in a week only freezes your streak, and you can pick a new time for
+  today's block. A second exit that week breaks it, so it's there for real emergencies.
 - **Night block (optional).** Turn it on in Settings and pick a bedtime. Your first
   unlock after bedtime blocks the phone for 1 hour, ending sooner at your next alarm
   or before your wake time. A reminder comes 15 minutes before. Pick its days too
   (by the evening you go to bed). Exiting a night block is free: nights don't count
   toward your streak.
-- **Streaks and history.** A calendar of protected mornings, missed ones, and
-  the time you got back.
+- **Streaks and history.** A flame next to your streak while it runs, and a calendar
+  of protected mornings, missed ones, and the time you got back.
+- **Learn it by doing.** A short tutorial with working copies of the real controls:
+  unlock, drag to call, choose your allowed apps, practise the exit and watch a
+  streak freeze. Settings > How it works opens it again.
 - **The sky is the clock.** During a block the sun rises as the minutes run out;
   at night a moon sets over a starry sky. Two looks: Morning (warm cream, amber and
   green) and Night (deep blue and coral). Settings > Appearance: Auto switches at
@@ -70,7 +74,8 @@ Android 12 or newer. Not on the Play Store yet, so you install it from here:
 1. On your phone, open the [latest release](https://github.com/mikelj14/30-min-app/releases/latest)
    and download the `.apk` file.
 2. Open it. Android asks to allow installs from your browser: allow it once.
-3. Open 30 Min and follow the setup checklist and the short tutorial.
+3. Open 30 Min, allow the two permissions it needs to start, pick your wake time,
+   and go through the short tutorial.
 
 If a permission switch is greyed out ("restricted setting"): open phone
 Settings › Apps › 30 Min, tap ⋮ (top right), choose **Allow restricted settings**,

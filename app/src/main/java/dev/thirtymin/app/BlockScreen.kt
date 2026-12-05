@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -68,7 +67,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -199,6 +197,7 @@ private fun DaybreakBlock(
     onApp: (String) -> Unit
 ) {
     var taps by rememberExitTaps()
+    val buzz = rememberBuzz()
     val clock = DateFormat.getTimeFormat(LocalContext.current)
     // Anchored once per block: recomputing each tick could flicker a minute at the boundary.
     val startMs = remember(totalMs) { System.currentTimeMillis() - (totalMs - remainingMs) }
@@ -224,7 +223,7 @@ private fun DaybreakBlock(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
                 )
-                DaybreakPhone(ink, onPhone)
+                DragToCall(ink, ink, onPhone)
             }
 
             Column(
@@ -284,7 +283,12 @@ private fun DaybreakBlock(
                         .height(48.dp)
                         .border(1.dp, ink.copy(alpha = if (night) 0.3f else 0.4f), CircleShape)
                         .clip(CircleShape)
-                        .clickable { if (taps < EXIT_TAPS) taps++ }
+                        .clickable {
+                            if (taps < EXIT_TAPS) {
+                                buzz(taps + 1 >= EXIT_TAPS)
+                                taps++
+                            }
+                        }
                         .padding(horizontal = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -293,7 +297,7 @@ private fun DaybreakBlock(
                 Text(
                     when {
                         taps in 1 until EXIT_TAPS -> "Tap ${EXIT_TAPS - taps} more"
-                        night -> "Free at night: no streak lost"
+                        night -> "Streak safe at night"
                         else -> "Tap $EXIT_TAPS times"
                     },
                     Modifier.alpha(if (night) 0.55f else 0.6f),
@@ -318,45 +322,21 @@ private fun DaybreakBlock(
  */
 @Composable
 private fun AllowedRow(apps: List<AppEntry>, onApp: (String) -> Unit) = LazyRow(
-    Modifier.height(76.dp),
+    Modifier.height(56.dp),
     contentPadding = PaddingValues(horizontal = 24.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp)
+    horizontalArrangement = Arrangement.spacedBy(12.dp)
 ) {
+    // Icons only: a label under each sat on the rising sun and could not be read.
+    // The name stays for TalkBack.
     items(apps, key = { it.pkg }) { app ->
-        Column(
+        Box(
             Modifier
-                .width(64.dp)
-                .clip(MaterialTheme.shapes.medium)
+                .size(56.dp)
+                .clip(CircleShape)
                 .clickable(onClickLabel = "Open ${app.label}") { onApp(app.pkg) }
-                .padding(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            AppIcon(app.pkg, 40.dp)
-            Text(
-                app.label,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/** Daybreak phone pass: outlined circle, long press only (a stray tap cannot hide the block). */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun DaybreakPhone(ink: Color, onPhone: () -> Unit) {
-    Box(
-        Modifier
-            .size(48.dp)
-            .border(1.dp, ink.copy(alpha = 0.45f), CircleShape)
-            .clip(CircleShape)
-            .combinedClickable(onClick = {}, onLongClick = onPhone)
-            .semantics { contentDescription = "Phone. Touch and hold to make a call." },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(painterResource(R.drawable.ic_call), null, Modifier.size(22.dp), tint = ink)
+                .semantics { contentDescription = app.label },
+            contentAlignment = Alignment.Center
+        ) { AppIcon(app.pkg, 44.dp) }
     }
 }
 
@@ -490,7 +470,7 @@ private fun ExitConfirm(text: ExitText, onEnd: () -> Unit, onKeep: () -> Unit) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(text.title, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    listOf(text.body, "Need to call? Hold the phone button.")
+                    listOf(text.body, "Need to call? Drag the phone button.")
                         .filter { it.isNotEmpty() }.joinToString("\n"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.onSurfaceVariant
@@ -504,21 +484,11 @@ private fun ExitConfirm(text: ExitText, onEnd: () -> Unit, onKeep: () -> Unit) {
     }
 }
 
-/** Long press only, so a stray tap cannot hide the block. */
-@OptIn(ExperimentalFoundationApi::class)
+/** Tutorial copy of the block screen's phone: same drag, theme colours. */
 @Composable
 fun PhoneButton(onPhone: () -> Unit, modifier: Modifier, onTap: () -> Unit = {}) {
     val c = MaterialTheme.colorScheme
-    Column(
-        modifier
-            .combinedClickable(onClick = onTap, onLongClick = onPhone)
-            .semantics { contentDescription = "Phone. Touch and hold to make a call." }
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(painterResource(R.drawable.ic_call), null, Modifier.size(28.dp), tint = c.tertiary)
-        Text("Hold", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
-    }
+    DragToCall(c.onSurfaceVariant, c.tertiary, onPhone, modifier, onTap)
 }
 
 /**
@@ -588,6 +558,11 @@ fun rememberExitTaps(): MutableIntState {
 @Composable
 fun EmergencyExit(taps: Int, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
+    val buzz = rememberBuzz()
+    val tap = {
+        if (taps < EXIT_TAPS) buzz(taps + 1 >= EXIT_TAPS)
+        onTap()
+    }
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -608,7 +583,7 @@ fun EmergencyExit(taps: Int, onTap: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         OutlinedButton(
-            onClick = onTap,
+            onClick = tap,
             border = BorderStroke(1.dp, if (taps > 0) c.onSurfaceVariant else c.outline),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = c.onSurface),
             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp)

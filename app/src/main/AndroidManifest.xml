@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Exit taps and the call drag buzz even with touch vibration off. No prompt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Fire at window start even in Doze. User grants in "Alarms & reminders". -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Re-set the daily alarm after reboot (alarms do not survive it). Install-time grant. -->
