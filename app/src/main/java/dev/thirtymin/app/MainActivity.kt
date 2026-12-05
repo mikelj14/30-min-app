@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private var schedule by mutableStateOf(SessionStore.DEFAULT_SCHEDULE)
     private var nightOn by mutableStateOf(false)
     private var nightDays by mutableStateOf(ALL_DAYS)
+    private var pauseMedia by mutableStateOf(true)
     private var plan by mutableStateOf(emptyList<PlanRevision>())
     private var appTheme by mutableIntStateOf(UiModeManager.MODE_NIGHT_AUTO)
     private var sunPlace by mutableStateOf<Pair<Double, Double>?>(null)
@@ -168,6 +169,8 @@ class MainActivity : ComponentActivity() {
                                     ::saveNight,
                                     nightDays,
                                     ::saveNightDays,
+                                    pauseMedia,
+                                    ::savePauseMedia,
                                     appTheme,
                                     ::saveTheme,
                                     sunPlace?.let { (lat, lon) ->
@@ -193,6 +196,7 @@ class MainActivity : ComponentActivity() {
         schedule = store.schedule
         nightOn = store.nightOn
         nightDays = store.nightDays
+        pauseMedia = store.pauseMedia
         plan = store.plan
         appTheme = store.theme
         sunPlace = zoneCity(this)
@@ -387,6 +391,12 @@ class MainActivity : ComponentActivity() {
     private fun saveNightDays(days: Set<DayOfWeek>): Boolean {
         if (!SessionStore(this).saveNightDays(days)) return false
         nightDays = days
+        return true
+    }
+
+    private fun savePauseMedia(on: Boolean): Boolean {
+        if (!SessionStore(this).savePauseMedia(on)) return false
+        pauseMedia = on
         return true
     }
 

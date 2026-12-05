@@ -28,7 +28,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.annotation.RawRes
 import androidx.compose.runtime.getValue
@@ -348,6 +350,8 @@ class BlockerService : Service() {
         getSystemService(WindowManager::class.java).addView(view, params)
         overlay = view
         overlayParams = params
+        // Here, not in the pass re-adds: once per block, so music started during a pass plays on.
+        if (SessionStore(this).pauseMedia) quietPhone(view)
 
         timer =
             object : CountDownTimer(durationMs, 1_000) {
@@ -357,6 +361,41 @@ class BlockerService : Service() {
 
                 override fun onFinish() = complete()
             }.start()
+    }
+
+    /**
+     * "Interrupt distractions", best effort: pause the playing media session
+     * now, and once the overlay window has focus (visible, so Android 15+
+     * lets us start an activity) send the app behind it to Home. Skipped in a
+     * call. Failures are logged; the block is already up either way.
+     */
+    private fun quietPhone(view: View) {
+        val audio = getSystemService(AudioManager::class.java)
+        if (audio.mode in CALL_MODES) return
+        runCatching {
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                audio.dispatchMediaKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            }
+        }.onFailure { Log.w(TAG, "media pause failed", it) }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(
+            object : ViewTreeObserver.OnWindowFocusChangeListener {
+                override fun onWindowFocusChanged(hasFocus: Boolean) {
+                    if (!hasFocus) return
+                    view.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    if (overlay !== view || endedAs != null || !view.isAttachedToWindow) return
+                    try {
+                        startActivity(
+                            Intent(Intent.ACTION_MAIN)
+                                .addCategory(Intent.CATEGORY_HOME)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        Log.i(TAG, "home started")
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "home start failed", e)
+                    }
+                }
+            }
+        )
     }
 
     /**

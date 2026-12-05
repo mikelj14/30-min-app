@@ -84,6 +84,8 @@ fun SettingsScreen(
     onNight: (Boolean, LocalTime) -> Boolean,
     nightDays: Set<DayOfWeek>,
     onNightDays: (Set<DayOfWeek>) -> Boolean,
+    pauseMedia: Boolean,
+    onPauseMedia: (Boolean) -> Boolean,
     theme: Int,
     onTheme: (Int) -> Unit,
     sun: Pair<LocalTime, LocalTime>?,
@@ -211,6 +213,16 @@ fun SettingsScreen(
                 "Your first unlock after bedtime blocks the phone for 1 hour. It ends sooner at " +
                     "your next alarm or before your wake time. A reminder comes 15 min before. " +
                     "Exiting is free: nights are not in your streak."
+            )
+        }
+
+        Section("Block start") {
+            SwitchCard("Interrupt distractions", pauseMedia) {
+                report(if (onPauseMedia(it)) null else NOT_SAVED, "Saved.")
+            }
+            Hint(
+                "Pause playing media and return to the home screen when a block starts. " +
+                    "Skipped during a call."
             )
         }
 

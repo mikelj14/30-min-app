@@ -199,6 +199,12 @@ class SessionStore(context: Context) {
     fun saveNightDays(days: Set<DayOfWeek>): Boolean =
         write { putInt(KEY_NIGHT_DAYS, days.toMask()) }
 
+    /** "Interrupt distractions": pause media and go Home at block start. On until changed. */
+    val pauseMedia: Boolean get() = prefs.getBoolean(KEY_PAUSE_MEDIA, true)
+
+    /** False if not written. */
+    fun savePauseMedia(on: Boolean): Boolean = write { putBoolean(KEY_PAUSE_MEDIA, on) }
+
     /** The how-it-works pages were seen (finished or skipped) once. */
     var tutorialSeen: Boolean
         get() = prefs.getBoolean(KEY_TUTORIAL_SEEN, false)
@@ -219,6 +225,7 @@ class SessionStore(context: Context) {
         private const val KEY_PLAN = "morning_plan"
         private const val KEY_NIGHT_DAYS = "night_days"
         private const val KEY_NIGHT_ON = "night_on"
+        private const val KEY_PAUSE_MEDIA = "pause_media"
         private const val KEY_THEME = "theme"
         private const val KEY_BEDTIME = "bedtime_sec"
         private const val KEY_LAST_NIGHT = "last_night_epoch_day"
