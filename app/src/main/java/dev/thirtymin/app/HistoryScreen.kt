@@ -85,6 +85,16 @@ fun HistoryScreen(
         Calendar(month, days, frozen, today, off)
         Legend()
 
+        // No history at all yet: one line instead of "0 of 0" and a dash.
+        if (days.isEmpty()) {
+            Text(
+                "Your first morning shows up here.",
+                Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@Column
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val rate = if (stats.tracked == 0) "–" else "${stats.done * 100 / stats.tracked}%"
             StatCard(
