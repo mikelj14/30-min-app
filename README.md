@@ -23,6 +23,11 @@ phone is yours again, and the app counts the morning toward your streak.
 - **Up early, or need a second try?** Pick a different start time for today on the
   Today screen. Pick a time that already passed and the block starts now.
 - **Calls still work.** Press and hold the phone button to open the dialer.
+- **Allowed apps.** Pick a few apps that still work during a block, like music or
+  meditation. Tap one on the block screen to use it; leave it and the block comes
+  back. Needs Usage access.
+- **Interrupt distractions.** When a block starts, playing music or video pauses
+  and the app you were in goes to the home screen. On by default, off in Settings.
 - **There's a way out.** Tap the exit button 5 times and confirm. The first exit in a
   week only freezes your streak, and you can pick a new time for today's block. A
   second exit that week breaks it, so it's there for real emergencies.

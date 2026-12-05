@@ -205,6 +205,13 @@ class SessionStore(context: Context) {
     /** False if not written. */
     fun savePauseMedia(on: Boolean): Boolean = write { putBoolean(KEY_PAUSE_MEDIA, on) }
 
+    /** Apps the block screen offers ([PassMode.APP]); package names. None until picked. */
+    val allowedApps: Set<String>
+        get() = prefs.getStringSet(KEY_ALLOWED_APPS, null)?.toSet().orEmpty()
+
+    /** False if not written. */
+    fun saveAllowedApps(pkgs: Set<String>): Boolean = write { putStringSet(KEY_ALLOWED_APPS, pkgs) }
+
     /** The how-it-works pages were seen (finished or skipped) once. */
     var tutorialSeen: Boolean
         get() = prefs.getBoolean(KEY_TUTORIAL_SEEN, false)
@@ -226,6 +233,7 @@ class SessionStore(context: Context) {
         private const val KEY_NIGHT_DAYS = "night_days"
         private const val KEY_NIGHT_ON = "night_on"
         private const val KEY_PAUSE_MEDIA = "pause_media"
+        private const val KEY_ALLOWED_APPS = "allowed_apps"
         private const val KEY_THEME = "theme"
         private const val KEY_BEDTIME = "bedtime_sec"
         private const val KEY_LAST_NIGHT = "last_night_epoch_day"

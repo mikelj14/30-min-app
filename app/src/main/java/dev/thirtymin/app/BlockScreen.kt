@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +68,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,10 +151,12 @@ fun BlockScreen(
     night: Boolean,
     onExit: () -> Unit,
     onPhone: () -> Unit,
+    allowed: List<AppEntry>,
+    onApp: (String) -> Unit,
     onContinue: () -> Unit
 ) {
     if (!endedEarly && !completed) {
-        DaybreakBlock(remainingMs, totalMs, streak, freezes, night, onExit, onPhone)
+        DaybreakBlock(remainingMs, totalMs, streak, freezes, night, onExit, onPhone, allowed, onApp)
         return
     }
     val c = MaterialTheme.colorScheme
@@ -188,7 +194,9 @@ private fun DaybreakBlock(
     freezes: Int?,
     night: Boolean,
     onExit: () -> Unit,
-    onPhone: () -> Unit
+    onPhone: () -> Unit,
+    allowed: List<AppEntry>,
+    onApp: (String) -> Unit
 ) {
     var taps by rememberExitTaps()
     val clock = DateFormat.getTimeFormat(LocalContext.current)
@@ -270,6 +278,7 @@ private fun DaybreakBlock(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (allowed.isNotEmpty()) AllowedRow(allowed, onApp)
                 Box(
                     Modifier
                         .height(48.dp)
@@ -298,6 +307,37 @@ private fun DaybreakBlock(
                 exitText(streak, freezes, night),
                 onEnd = onExit,
                 onKeep = { taps = 0 }
+            )
+        }
+    }
+}
+
+/**
+ * Allowed apps, one fixed-height row that scrolls sideways: never pushes the
+ * exit or the phone button off screen, however many apps are chosen.
+ */
+@Composable
+private fun AllowedRow(apps: List<AppEntry>, onApp: (String) -> Unit) = LazyRow(
+    Modifier.height(76.dp),
+    contentPadding = PaddingValues(horizontal = 24.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+) {
+    items(apps, key = { it.pkg }) { app ->
+        Column(
+            Modifier
+                .width(64.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = "Open ${app.label}") { onApp(app.pkg) }
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            AppIcon(app.pkg, 40.dp)
+            Text(
+                app.label,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -9,7 +9,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
-import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -47,8 +46,10 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Foreground service that covers the screen with a countdown overlay and
@@ -59,10 +60,16 @@ class BlockerService : Service() {
     private var overlayParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    // Phone pass state (overlay hidden while the user dials or talks).
+    // Pass state (overlay hidden while the user dials, talks, or uses an allowed app).
+    private var passMode = PassMode.PHONE
     private var passSince = 0L // wall clock ms, for usage events
     private var passEndsAt = 0L // elapsedRealtime
-    private var phoneApps = emptySet<String>()
+    private var passApps = emptySet<String>()
+
+    // Front-app cache for the incremental usage query ([usage]), reset per pass.
+    private var passFront: String? = null
+    private var frontAt = 0L // wall clock ms of passFront's resume event
+    private var lastQuery = 0L // wall clock ms
     private var timer: CountDownTimer? = null
 
     // Compose overlay state: the service owns it, BlockScreen only draws it.
@@ -73,6 +80,10 @@ class BlockerService : Service() {
     private var freezes by mutableStateOf<Int?>(null)
     private var endedEarly by mutableStateOf(false)
     private var completed by mutableStateOf(false)
+
+    // Allowed apps on the block screen, fixed at block start (settings changes wait for
+    // the next block). Empty without Usage access: an app pass could not be watched.
+    private var allowed by mutableStateOf(emptyList<AppEntry>())
 
     // History (Room). Day fixed at block start, so a midnight or zone change
     // mid-block still closes the right row. Outcome is written the moment it is
@@ -325,6 +336,8 @@ class BlockerService : Service() {
                             night,
                             ::exitEarly,
                             ::openDialer,
+                            allowed,
+                            ::openApp,
                             onContinue = ::stopSelf
                         )
                     }
@@ -332,6 +345,7 @@ class BlockerService : Service() {
             }
         owner.attach(view)
         if (!night) loadStreak(owner)
+        loadAllowed(owner)
         val params =
             WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -411,6 +425,16 @@ class BlockerService : Service() {
         }
     }
 
+    /** Allowed apps still installed and launchable, off the main thread. Failure = none. */
+    private fun loadAllowed(owner: OverlayOwner) = owner.lifecycleScope.launch {
+        allowed = withContext(Dispatchers.IO) {
+            runCatching {
+                if (!hasUsageAccess(this@BlockerService)) return@runCatching emptyList()
+                appEntries(this@BlockerService, SessionStore(this@BlockerService).allowedApps)
+            }.getOrDefault(emptyList())
+        }
+    }
+
     /** Confirmed in the exit card: say goodbye briefly, then end (fail open). */
     private fun exitEarly() {
         if (endedAs != null) return
@@ -450,47 +474,68 @@ class BlockerService : Service() {
         HistoryDb.record(this) { finish(day.toEpochDay(), outcome, at) }
     }
 
-    /**
-     * Phone button: open the dialer without ending the block; the countdown keeps
-     * running. Launch first, while our overlay is still visible: that visible
-     * overlay is what exempts us from background activity start limits.
-     */
+    /** Phone button: the dialer, for [PHONE_PASS_MS] (a live call extends it). */
     private fun openDialer() {
+        val telecom = getSystemService(TelecomManager::class.java)
+        startPass(
+            Intent(Intent.ACTION_DIAL),
+            PassMode.PHONE,
+            PHONE_PASS_MS,
+            setOfNotNull(telecom.defaultDialerPackage, telecom.systemDialerPackage)
+        )
+    }
+
+    /** Allowed app tapped: open it; the block stays away while an allowed app is in front. */
+    private fun openApp(pkg: String) {
+        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return // uninstalled
+        startPass(launch, PassMode.APP, APP_LAUNCH_MS, allowed.map { it.pkg }.toSet())
+    }
+
+    /**
+     * Hide the block while [intent]'s app is used; the countdown keeps running.
+     * Launch first, while our overlay is still visible: that visible overlay is
+     * what exempts us from background activity start limits.
+     */
+    private fun startPass(intent: Intent, mode: PassMode, ms: Long, apps: Set<String>) {
         val root = overlay ?: return
-        // Before the launch: the dialer's "resumed" usage event must fall after this.
+        if (!root.isAttachedToWindow || endedAs != null) return
+        // Before the launch: the app's "resumed" usage event must fall after this.
         passSince = System.currentTimeMillis()
+        passFront = null
+        frontAt = passSince
+        lastQuery = passSince
         try {
-            startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "no dialer", e)
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "$mode pass: launch failed", e) // block stays up
             return
         }
         getSystemService(WindowManager::class.java).removeView(root)
-        Log.i(TAG, "phone pass started")
-        passEndsAt = SystemClock.elapsedRealtime() + PHONE_PASS_MS
-        val telecom = getSystemService(TelecomManager::class.java)
-        phoneApps = setOfNotNull(telecom.defaultDialerPackage, telecom.systemDialerPackage)
+        passMode = mode
+        passApps = apps
+        passEndsAt = SystemClock.elapsedRealtime() + ms
+        Log.i(TAG, "$mode pass started")
         handler.postDelayed(passTick, PASS_POLL_MS)
     }
 
     // ponytail: unlimited passes; cap them if users abuse the call icon.
-    private val passTick = Runnable { checkPhonePass() }
+    private val passTick = Runnable { checkPass() }
 
-    /** Polled each second during a phone pass: bring the block back, or keep waiting. */
-    private fun checkPhonePass() {
+    /** Polled each second during a pass: bring the block back, or keep waiting. */
+    private fun checkPass() {
         val root = overlay ?: return
         val now = SystemClock.elapsedRealtime()
         // Calls (and VoIP) set the audio mode; reading it needs no permission.
         val inCall = getSystemService(AudioManager::class.java).mode in CALL_MODES
         if (inCall) passEndsAt = maxOf(passEndsAt, now + CALL_GRACE_MS)
-        val front = foregroundApp()
-        if (!passReturns(inCall, front, phoneApps, now, passEndsAt)) {
+        val usage = usage()
+        if (!passReturns(passMode, inCall, usage, passApps, now, passEndsAt)) {
             handler.postDelayed(passTick, PASS_POLL_MS)
             return
         }
         try {
             getSystemService(WindowManager::class.java).addView(root, overlayParams)
-            Log.i(TAG, "phone pass over, front=$front")
+            Log.i(TAG, "$passMode pass over, $usage")
         } catch (e: RuntimeException) {
             Log.e(TAG, "overlay failed", e) // fail open
             stopSelf()
@@ -498,21 +543,41 @@ class BlockerService : Service() {
     }
 
     /**
-     * Package of the activity most recently brought to the front since the pass
-     * began, or null if none yet. Without Usage Access the system returns no
-     * events, so this stays null and the pass falls back to its timer.
+     * Front app since the pass began, read incrementally: each poll asks only
+     * for events since the last one (2 s overlap; repeats are harmless), and
+     * an empty answer keeps the cached app. Usage access off or a failed
+     * query = [Usage.Unavailable]. Wall clock set back: start over from 5 s
+     * ago, so an app pass then usually returns the block (fails toward it).
      */
-    private fun foregroundApp(): String? {
-        val events =
-            getSystemService(UsageStatsManager::class.java)
-                .queryEvents(passSince, System.currentTimeMillis())
-        val e = UsageEvents.Event()
-        var front: String? = null
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) front = e.packageName
+    private fun usage(): Usage = try {
+        if (!hasUsageAccess(this)) {
+            passFront = null
+            Usage.Unavailable
+        } else {
+            val now = System.currentTimeMillis()
+            if (now < lastQuery) {
+                passFront = null
+                passSince = now - CLOCK_BACK_MS
+                frontAt = passSince
+                lastQuery = passSince
+            }
+            val events = getSystemService(UsageStatsManager::class.java)
+                .queryEvents(maxOf(passSince, lastQuery - QUERY_OVERLAP_MS), now)
+            val e = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.timeStamp >= frontAt) {
+                    passFront = e.packageName
+                    frontAt = e.timeStamp
+                }
+            }
+            lastQuery = now
+            Usage.Front(passFront)
         }
-        return front
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "usage query failed", e)
+        passFront = null
+        Usage.Unavailable
     }
 
     private fun notification(title: String): Notification {
@@ -557,6 +622,11 @@ class BlockerService : Service() {
         // Time to dial before the overlay returns; a live call keeps extending it.
         private const val PHONE_PASS_MS = 30_000L
         private const val PASS_POLL_MS = 1_000L
+
+        // App pass: time for the allowed app to come to the front, else the block returns.
+        private const val APP_LAUNCH_MS = 10_000L
+        private const val QUERY_OVERLAP_MS = 2_000L
+        private const val CLOCK_BACK_MS = 5_000L
 
         // After a call ends the block returns within this, even inside the dialer.
         private const val CALL_GRACE_MS = 5_000L

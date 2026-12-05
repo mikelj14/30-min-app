@@ -15,7 +15,8 @@ does not request internet access, so it cannot send any data anywhere.
 
 To work, the app keeps these on your device only:
 
-- Your settings: wake time, block length, bedtime and appearance
+- Your settings: wake time, block length, block days, bedtime, appearance, and
+  the apps you allow during a block
 - Your history: which mornings you blocked, finished or exited, and when
 
 This data is not backed up to the cloud (the app turns Android backup off),
@@ -34,7 +35,8 @@ sunset. This happens on the phone; the time zone is not stored or sent.
 | Foreground service | Keeps the block running while it is on screen |
 | Notifications | Shows a notice while a block runs, and the bedtime reminder |
 | Run at startup | Sets your alarms again after the phone restarts |
-| Usage access (optional) | Brings the block back right after you leave the phone app during a block. Used only on the phone; nothing is recorded |
+| Usage access (optional) | Brings the block back right after you leave the phone app or an allowed app during a block. Used only on the phone; nothing is recorded |
+| See installed apps | Lists your apps so you can pick which ones are allowed during a block. The list stays on the phone |
 
 ## Children
 
