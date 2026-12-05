@@ -2,7 +2,6 @@ package dev.thirtymin.app
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.AppOpsManager
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -12,7 +11,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -69,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var nightOn by mutableStateOf(false)
     private var nightDays by mutableStateOf(ALL_DAYS)
     private var pauseMedia by mutableStateOf(true)
+    private var allowedApps by mutableStateOf(emptySet<String>())
     private var plan by mutableStateOf(emptyList<PlanRevision>())
     private var appTheme by mutableIntStateOf(UiModeManager.MODE_NIGHT_AUTO)
     private var sunPlace by mutableStateOf<Pair<Double, Double>?>(null)
@@ -171,6 +170,10 @@ class MainActivity : ComponentActivity() {
                                     ::saveNightDays,
                                     pauseMedia,
                                     ::savePauseMedia,
+                                    allowedApps,
+                                    ::saveAllowedApps,
+                                    canSeeUsage,
+                                    { openAppSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
                                     appTheme,
                                     ::saveTheme,
                                     sunPlace?.let { (lat, lon) ->
@@ -197,6 +200,7 @@ class MainActivity : ComponentActivity() {
         nightOn = store.nightOn
         nightDays = store.nightDays
         pauseMedia = store.pauseMedia
+        allowedApps = store.allowedApps
         plan = store.plan
         appTheme = store.theme
         sunPlace = zoneCity(this)
@@ -228,12 +232,7 @@ class MainActivity : ComponentActivity() {
             PackageManager.PERMISSION_GRANTED
         batteryFree =
             getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        canSeeUsage =
-            getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                packageName
-            ) == AppOpsManager.MODE_ALLOWED
+        canSeeUsage = hasUsageAccess(this)
     }
 
     private fun permissions() = listOf(
@@ -269,7 +268,7 @@ class MainActivity : ComponentActivity() {
         Permission(
             R.drawable.ic_call,
             "Usage access",
-            "Brings the block back as soon as you leave the phone app.",
+            "Brings the block back as soon as you leave the phone app or an allowed app.",
             canSeeUsage,
             required = false,
             skippable = true
@@ -391,6 +390,12 @@ class MainActivity : ComponentActivity() {
     private fun saveNightDays(days: Set<DayOfWeek>): Boolean {
         if (!SessionStore(this).saveNightDays(days)) return false
         nightDays = days
+        return true
+    }
+
+    private fun saveAllowedApps(pkgs: Set<String>): Boolean {
+        if (!SessionStore(this).saveAllowedApps(pkgs)) return false
+        allowedApps = pkgs
         return true
     }
 

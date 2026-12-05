@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Design 1e. Every change saves at once through [onSave], which returns null
@@ -86,6 +89,10 @@ fun SettingsScreen(
     onNightDays: (Set<DayOfWeek>) -> Boolean,
     pauseMedia: Boolean,
     onPauseMedia: (Boolean) -> Boolean,
+    allowedApps: Set<String>,
+    onAllowedApps: (Set<String>) -> Boolean,
+    usageAccess: Boolean,
+    onOpenUsageAccess: () -> Unit,
     theme: Int,
     onTheme: (Int) -> Unit,
     sun: Pair<LocalTime, LocalTime>?,
@@ -98,6 +105,7 @@ fun SettingsScreen(
     var minutes by remember(saved) { mutableFloatStateOf(saved.minutes.toFloat()) }
     var picking by remember { mutableStateOf(false) }
     var pickingBedtime by remember { mutableStateOf(false) }
+    var pickingApps by remember { mutableStateOf(false) }
     // null = nothing to say yet; error = shown in the error color.
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
@@ -226,6 +234,31 @@ fun SettingsScreen(
             )
         }
 
+        Section("Allowed apps") {
+            val context = LocalContext.current
+            val names by produceState("", allowedApps) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { appEntries(context, allowedApps).joinToString { it.label } }
+                        .getOrDefault("")
+                }
+            }
+            Card {
+                LinkRow(
+                    R.drawable.ic_smartphone,
+                    "Allowed during a block",
+                    when {
+                        allowedApps.isEmpty() -> "None. Tap to choose apps"
+                        !usageAccess -> "Needs Usage access"
+                        else -> names.ifEmpty { "${allowedApps.size} apps" }
+                    }
+                ) { pickingApps = true }
+            }
+            Hint(
+                "Open these from the block screen without ending the block or losing your " +
+                    "streak. Leave them and the block comes back."
+            )
+        }
+
         Section("Appearance") {
             val modes = listOf(
                 UiModeManager.MODE_NIGHT_AUTO to "Auto",
@@ -304,6 +337,16 @@ fun SettingsScreen(
         }
         // Friends quote this in bug reports (GitHub issue form asks for it).
         Hint("Version ${BuildConfig.VERSION_NAME}")
+    }
+
+    if (pickingApps) {
+        AllowedAppsSheet(
+            allowedApps,
+            usageAccess,
+            onOpenUsageAccess,
+            onChange = { report(if (onAllowedApps(it)) null else NOT_SAVED, "Saved.") },
+            onDismiss = { pickingApps = false }
+        )
     }
 
     if (pickingBedtime) {

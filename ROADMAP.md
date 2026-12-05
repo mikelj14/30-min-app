@@ -13,6 +13,8 @@ does too. Have an idea? [Open an issue](https://github.com/mikelj14/30-min-app/i
 - **v0.4: Daybreak.** A full redesign: the sun rises as the minutes run out.
   Morning and Night looks, an optional night block with a bedtime reminder,
   sounds, and the new name and icon.
+- **v0.5: your days.** Pick the days each block runs, turn the morning block
+  off, allowed apps during a block, and media pauses when a block starts.
 
 ## Now: testers wanted
 
@@ -33,11 +35,10 @@ it takes. **[Sign up as a tester](https://forms.gle/3bMceFGugntyh27s6)** (2 minu
 
 ## Later: 30 Min Plus
 
-The core stays free: the morning block, the night block, streaks and history.
+The core stays free: the morning block, the night block, allowed apps, streaks
+and history.
 An optional Plus upgrade adds extras for people who want more:
 
-- **Allowed apps:** pick a few apps that still work during a block, like music
-  or meditation
 - **Weekly schedule:** a different wake time and length for weekdays and weekends
 - **Morning routine:** a short checklist during the block (water, stretch, plan
   the day)

@@ -118,22 +118,59 @@ class SessionTest {
     }
 
     private val dialer = setOf("com.dialer")
+    private val allowed = setOf("com.spotify", "com.maps")
+    private val phone = { usage: Usage, now: Long ->
+        passReturns(PassMode.PHONE, false, usage, dialer, now, 30_000)
+    }
+    private val app = { usage: Usage, now: Long ->
+        passReturns(PassMode.APP, false, usage, allowed, now, 10_000)
+    }
+    private fun front(pkg: String?) = Usage.Front(pkg)
 
-    @Test fun passStaysHiddenDuringCall() =
-        assertEquals(false, passReturns(true, "com.launcher", dialer, 99_000, 30_000))
+    @Test fun passStaysHiddenDuringCall() {
+        for (mode in PassMode.entries) {
+            for (u in listOf(front("com.launcher"), Usage.Unavailable)) {
+                assertEquals(false, passReturns(mode, true, u, allowed, 99_000, 30_000))
+            }
+        }
+    }
 
-    @Test fun passReturnsWhenUserLeavesDialer() =
-        assertEquals(true, passReturns(false, "com.launcher", dialer, 1_000, 30_000))
+    @Test fun passReturnsWhenUserLeavesDialer() = assertEquals(
+        true,
+        phone(front("com.launcher"), 1_000)
+    )
 
     @Test fun passWaitsInDialerUntilTimeUp() {
-        assertEquals(false, passReturns(false, "com.dialer", dialer, 29_999, 30_000))
-        assertEquals(true, passReturns(false, "com.dialer", dialer, 30_000, 30_000))
+        assertEquals(false, phone(front("com.dialer"), 29_999))
+        assertEquals(true, phone(front("com.dialer"), 30_000))
     }
 
-    @Test fun passWithoutUsageAccessIsTimed() {
-        assertEquals(false, passReturns(false, null, dialer, 1_000, 30_000))
-        assertEquals(true, passReturns(false, null, dialer, 30_000, 30_000))
+    @Test fun phonePassWithoutUsageAccessIsTimed() {
+        for (u in listOf(Usage.Unavailable, front(null))) {
+            assertEquals(false, phone(u, 1_000))
+            assertEquals(true, phone(u, 30_000))
+        }
     }
+
+    @Test fun appPassWaitsForLaunchThenTimesOut() {
+        assertEquals(false, app(front(null), 9_999))
+        assertEquals(true, app(front(null), 10_000))
+    }
+
+    @Test fun appPassStaysWhileAllowedAppInFront() {
+        assertEquals(false, app(front("com.spotify"), 10_000))
+        assertEquals(false, app(front("com.maps"), 3_600_000)) // switched to another allowed app
+    }
+
+    @Test fun appPassReturnsWhenUserLeaves() {
+        assertEquals(true, app(front("com.launcher"), 2_000))
+        assertEquals(true, app(front("com.dialer"), 2_000))
+    }
+
+    @Test fun appPassReturnsWhenUsageAccessLost() = assertEquals(
+        true,
+        app(Usage.Unavailable, 1_000)
+    )
 
     @Test fun alarmLostOnlyAfterForceStop() {
         assertEquals(true, alarmLost(true, setBoot = 61, boot = 61, pending = false))

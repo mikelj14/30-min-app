@@ -110,22 +110,43 @@ fun nextStart(now: LocalDateTime, todayStart: LocalTime, daily: LocalTime): Loca
 fun nextAlarmAt(now: ZonedDateTime, todayStart: LocalTime, daily: LocalTime): ZonedDateTime =
     nextStart(now.toLocalDateTime(), todayStart, daily).atZone(now.zone)
 
+/** Phone button (dial, 30 s) or an allowed app (launch, then no limit). */
+enum class PassMode { PHONE, APP }
+
+/** What Usage access says about the front app during a pass. */
+sealed interface Usage {
+    /** Access off, or the query failed: the front app is unknown. */
+    data object Unavailable : Usage
+
+    /** Last app resumed since the pass began; null = none yet. */
+    data class Front(val pkg: String?) : Usage
+}
+
 /**
- * During a phone pass: should the block come back now?
- * A live call always keeps it hidden. Otherwise it returns as soon as an app
- * other than the phone app is in front ([front] null = unknown, e.g. no Usage
- * Access), or when the pass time runs out.
+ * During a pass: should the block come back now? A live call always keeps it
+ * hidden. Any app outside [apps] in front brings it back. An allowed app
+ * ([PassMode.APP]) in front keeps it hidden with no time limit (block expiry
+ * still ends everything); without Usage access an APP pass cannot be
+ * watched, so it ends at once. Otherwise the pass runs until [endsAt].
  */
 fun passReturns(
+    mode: PassMode,
     inCall: Boolean,
-    front: String?,
-    phoneApps: Set<String>,
+    usage: Usage,
+    apps: Set<String>,
     nowElapsed: Long,
     endsAt: Long
-): Boolean = when {
-    inCall -> false
-    front != null && front !in phoneApps -> true
-    else -> nowElapsed >= endsAt
+): Boolean {
+    if (inCall) return false
+    val front = when (usage) {
+        Usage.Unavailable -> return mode == PassMode.APP || nowElapsed >= endsAt
+        is Usage.Front -> usage.pkg
+    }
+    return when {
+        front != null && front !in apps -> true
+        mode == PassMode.APP && front != null -> false
+        else -> nowElapsed >= endsAt
+    }
 }
 
 /**
