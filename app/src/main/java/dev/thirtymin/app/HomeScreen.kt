@@ -57,7 +57,8 @@ import java.time.format.TextStyle
  * controls, shown under the date.
  * @param today what is set for today: [TodayState.start] applies only today.
  * @param onPickToday new start time for today's block.
- * @param bedtime tonight's night block, null when off.
+ * @param bedtime tonight's night block, null when off (or tonight is not a night day).
+ * @param off no morning block planned that day ([morningActive]).
  */
 @Composable
 fun HomeScreen(
@@ -68,11 +69,12 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onPickToday: (LocalTime) -> Unit,
     bedtime: LocalTime?,
+    off: (LocalDate) -> Boolean,
     top: @Composable () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
     val date = now.toLocalDate()
-    val stats = homeStats(rows, date)
+    val stats = homeStats(rows, date, off)
     val days = rows.outcomeMap()
     val frozen = rows.frozenDays()
     val is24h = DateFormat.is24HourFormat(LocalContext.current)
@@ -107,7 +109,7 @@ fun HomeScreen(
                         modifier = Modifier.alignByBaseline()
                     )
                 }
-                WeekStrip(days, frozen, date, onOpenHistory)
+                WeekStrip(days, frozen, date, off, onOpenHistory)
             }
 
             if (kept) {
@@ -137,11 +139,26 @@ fun HomeScreen(
                     pick
                 )
 
+                today.off && today.canPick -> InfoCard(
+                    R.drawable.ic_wb_twilight,
+                    c.primary,
+                    if (today.next == null) "Morning block is off" else "Day off today",
+                    "No block today. Want one anyway? Tap Change.",
+                    pick
+                )
+
+                today.next == null -> InfoCard(
+                    R.drawable.ic_wb_twilight,
+                    c.primary,
+                    "Morning block is off",
+                    "Turn it on in Settings."
+                )
+
                 // canPick here = setup day after the wake time: a block today only if picked.
                 else -> InfoCard(
                     R.drawable.ic_wb_twilight,
                     c.primary,
-                    "Tomorrow ${schedule.start.format(time)}",
+                    "${dayName(today.next, date)} ${schedule.start.format(time)}",
                     "First unlock from ${schedule.start.format(time)} · ${schedule.minutes} min" +
                         if (today.canPick) ". Want one today? Tap Change." else "",
                     pick
@@ -276,23 +293,36 @@ private val MorningBand = Brush.verticalGradient(
  * @param waiting today's block has not started yet and will start on its own.
  * @param canPick a new time for today may be picked (see [canPickToday]).
  * @param exited today's block was ended with the emergency exit.
+ * @param off no morning block planned today (day off or block off), none picked.
+ * @param next next day after today with a morning block, null if none this week.
  */
 data class TodayState(
     val start: LocalTime,
     val waiting: Boolean,
     val canPick: Boolean,
-    val exited: Boolean
+    val exited: Boolean,
+    val off: Boolean,
+    val next: LocalDate?
 )
 
+/** "Tomorrow", else the weekday name ("Monday"). */
+@Composable
+private fun dayName(day: LocalDate, today: LocalDate): String = if (day == today.plusDays(1)) {
+    "Tomorrow"
+} else {
+    day.dayOfWeek.getDisplayName(TextStyle.FULL, LocalConfiguration.current.locales[0])
+}
+
 /**
- * Monday to Sunday of this week: green = done, snowflake = frozen, ring = today,
- * outline = still to come.
+ * Monday to Sunday of this week: green = done, snowflake = frozen, small dot =
+ * day off, ring = today, outline = still to come.
  */
 @Composable
 private fun WeekStrip(
     days: Map<LocalDate, Outcome>,
     frozen: Set<LocalDate>,
     today: LocalDate,
+    off: (LocalDate) -> Boolean,
     onClick: () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
@@ -313,7 +343,7 @@ private fun WeekStrip(
                     style = MaterialTheme.typography.labelMedium,
                     color = c.onSurfaceVariant
                 )
-                val mark = dayMark(date, days, today, frozen)
+                val mark = dayMark(date, days, today, frozen, off)
                 Box(Modifier.padding(top = 6.dp).size(16.dp), contentAlignment = Alignment.Center) {
                     DayDot(date, mark, today)
                     if (mark == DayMark.FROZEN) {
@@ -340,6 +370,8 @@ private fun DayDot(date: LocalDate, mark: DayMark, today: LocalDate) {
             mark == DayMark.FROZEN -> Unit
 
             mark == DayMark.DONE -> drawCircle(c.tertiary, r)
+
+            mark == DayMark.OFF -> drawCircle(c.outlineVariant, 2.5.dp.toPx())
 
             date >= today -> drawCircle(
                 c.outlineVariant,

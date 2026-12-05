@@ -1,5 +1,6 @@
 package dev.thirtymin.app
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -151,13 +152,117 @@ fun nightOf(now: LocalDateTime, bedtime: LocalTime, wake: LocalTime): LocalDate?
     return day.takeIf { now < end }
 }
 
-/** Night block may start: inside a night that has not had its block yet. */
+/**
+ * The evening a night belongs to, as users name it: a bedtime before the wake
+ * time (00:30, wake 06:00) is still the previous evening's night. [night] is
+ * a [nightOf] date. Day pickers for the night use this date.
+ */
+fun nightEvening(night: LocalDate, bedtime: LocalTime, wake: LocalTime): LocalDate =
+    if (bedtime < wake) night.minusDays(1) else night
+
+/**
+ * Evening of the night the Today screen calls "tonight": the night running
+ * now, else the next one.
+ */
+fun tonightEvening(now: LocalDateTime, bedtime: LocalTime, wake: LocalTime): LocalDate {
+    val night = nightOf(now, bedtime, wake)
+        ?: nightOf(nextStart(now, bedtime, bedtime), bedtime, wake)!!
+    return nightEvening(night, bedtime, wake)
+}
+
+/**
+ * Night block may start: inside a night that has not had its block yet, on an
+ * evening in [days].
+ */
 fun nightArmed(
     now: LocalDateTime,
     bedtime: LocalTime,
     wake: LocalTime,
-    lastNight: LocalDate?
-): Boolean = nightOf(now, bedtime, wake).let { it != null && it != lastNight }
+    lastNight: LocalDate?,
+    days: Set<DayOfWeek> = ALL_DAYS
+): Boolean = nightOf(now, bedtime, wake).let {
+    it != null && it != lastNight && nightEvening(it, bedtime, wake).dayOfWeek in days
+}
+
+val ALL_DAYS: Set<DayOfWeek> = DayOfWeek.entries.toSet()
+
+/** Days as 7 bits, Monday = bit 0. For SharedPreferences. */
+fun Set<DayOfWeek>.toMask(): Int = sumOf { 1 shl (it.value - 1) }
+
+fun daysOf(mask: Int): Set<DayOfWeek> =
+    DayOfWeek.entries.filter { mask and (1 shl (it.value - 1)) != 0 }.toSet()
+
+/**
+ * One change of the morning plan: from [from] on, the morning block is [on]
+ * and runs on [days]. The log of these (oldest first) is what makes off days
+ * neutral in the streak: a day is judged by the plan that was in force on it,
+ * never by today's settings.
+ */
+data class PlanRevision(val from: LocalDate, val on: Boolean, val days: Set<DayOfWeek>)
+
+/** Before the first revision (every install before v0.5): on, every day. */
+private val EVERY_DAY = PlanRevision(LocalDate.MIN, true, ALL_DAYS)
+
+/** Plan in force on [day]: the last revision dated on or before it. */
+fun planOn(day: LocalDate, log: List<PlanRevision>): PlanRevision =
+    log.lastOrNull { it.from <= day } ?: EVERY_DAY
+
+/** Does the plan in force on [day] block that morning? */
+fun morningActive(day: LocalDate, log: List<PlanRevision>): Boolean =
+    planOn(day, log).let { it.on && day.dayOfWeek in it.days }
+
+/**
+ * May a plan change still apply today? Only before today's start time and
+ * before any block today; otherwise it starts tomorrow, so a change can never
+ * turn a missed or exited morning into a day off.
+ */
+fun todayEditable(now: LocalDateTime, todayStart: LocalTime, blockedToday: Boolean): Boolean =
+    !blockedToday && now.toLocalTime() < todayStart
+
+/**
+ * [log] with a new plan ([on], [days]) from today if [editable], else from
+ * tomorrow. Only the last revision can be replaced, and only while it is not
+ * in force yet (dated after [today], or today while still [editable]). A
+ * revision that changes nothing is not added. Same input twice = same log.
+ * ponytail: a phone clock set back past a revision's date makes that revision
+ * look "not in force yet", so it can be replaced; no guard beyond that.
+ */
+fun revise(
+    log: List<PlanRevision>,
+    today: LocalDate,
+    editable: Boolean,
+    on: Boolean,
+    days: Set<DayOfWeek>
+): List<PlanRevision> {
+    val from = if (editable) today else today.plusDays(1)
+    val last = log.lastOrNull()
+    val pending = last != null && (last.from > today || (last.from == today && editable))
+    val kept = if (pending) log.dropLast(1) else log
+    // Clock set back: stay after every kept revision, so the log stays in date order.
+    val prev = kept.lastOrNull()
+    val at = if (prev != null && prev.from >= from) prev.from.plusDays(1) else from
+    val inForce = planOn(at, kept)
+    return if (inForce.on == on && inForce.days == days) kept else kept + PlanRevision(at, on, days)
+}
+
+/** Stored form: "epochDay,on,mask;..." (on = 1 or 0). */
+fun formatPlan(log: List<PlanRevision>): String = log.joinToString(";") {
+    "${it.from.toEpochDay()},${if (it.on) 1 else 0},${it.days.toMask()}"
+}
+
+/** Reverse of [formatPlan]. Throws on a damaged string; the caller falls back to every day. */
+fun parsePlan(text: String): List<PlanRevision> = text.split(';').filter { it.isNotEmpty() }.map {
+    val (day, on, mask) = it.split(',')
+    require(on == "0" || on == "1") { "bad switch: $it" }
+    PlanRevision(LocalDate.ofEpochDay(day.toLong()), on == "1", daysOf(mask.toInt()))
+}.sortedBy { it.from }
+
+/**
+ * Should the morning block run on [day]? A time the user picked for that day
+ * always runs; otherwise the plan in force decides.
+ */
+fun morningDue(day: LocalDate, log: List<PlanRevision>, picked: Boolean): Boolean =
+    picked || morningActive(day, log)
 
 /**
  * End of a night block started [now]: one hour, cut short by the user's next

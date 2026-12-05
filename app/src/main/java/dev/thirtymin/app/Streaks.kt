@@ -19,13 +19,15 @@ enum class Outcome { COMPLETED, QUIT, SYSTEM }
 /**
  * Streak counting rules (user decisions, phase 5.5):
  * COMPLETED adds one; SYSTEM is neutral (skipped, never breaks);
- * QUIT or a day with no record breaks it.
+ * QUIT or a day with no record breaks it, unless the morning plan had that
+ * day [off] (v0.5): then it is neutral too. A record always wins over the plan.
  * Emergency exits get a weekly freeze first: see [outcomeMap].
  */
-private fun step(outcome: Outcome?): Int? = when (outcome) {
+private fun step(outcome: Outcome?, off: Boolean): Int? = when (outcome) {
     Outcome.COMPLETED -> 1
     Outcome.SYSTEM -> 0
-    Outcome.QUIT, null -> null
+    Outcome.QUIT -> null
+    null -> if (off) 0 else null
 }
 
 /**
@@ -35,24 +37,31 @@ private fun step(outcome: Outcome?): Int? = when (outcome) {
  */
 // ponytail: "today pending" lasts all day, also after the wake time; a
 // missed today shows as broken only tomorrow. Pass the schedule if that matters.
-fun currentStreak(days: Map<LocalDate, Outcome>, today: LocalDate): Int {
+fun currentStreak(
+    days: Map<LocalDate, Outcome>,
+    today: LocalDate,
+    off: (LocalDate) -> Boolean = { false }
+): Int {
     var day = if (today in days) today else today.minusDays(1)
     var streak = 0
-    while (true) {
-        streak += step(days[day]) ?: return streak
+    // Days before the first record have no plan worth walking: stop there.
+    val first = days.keys.minOrNull() ?: return 0
+    while (day >= first) {
+        streak += step(days[day], off(day)) ?: return streak
         day = day.minusDays(1)
     }
+    return streak
 }
 
 /** Longest run ever, same rules as [currentStreak]. */
-fun longestStreak(days: Map<LocalDate, Outcome>): Int {
+fun longestStreak(days: Map<LocalDate, Outcome>, off: (LocalDate) -> Boolean = { false }): Int {
     val first = days.keys.minOrNull() ?: return 0
     val last = days.keys.max()
     var best = 0
     var run = 0
     var day = first
     while (day <= last) {
-        val s = step(days[day])
+        val s = step(days[day], off(day))
         run = if (s == null) 0 else run + s
         best = maxOf(best, run)
         day = day.plusDays(1)
@@ -62,9 +71,10 @@ fun longestStreak(days: Map<LocalDate, Outcome>): Int {
 
 /**
  * How the History calendar draws a day. FROZEN = an exit the weekly freeze
- * covered. NONE = no shape (neutral, pending, untracked or future).
+ * covered. OFF = no block planned that day. NONE = no shape (neutral,
+ * pending, untracked or future).
  */
-enum class DayMark { DONE, MISSED, FROZEN, NONE }
+enum class DayMark { DONE, MISSED, FROZEN, OFF, NONE }
 
 /**
  * Same rules as the streak: SYSTEM is neutral, QUIT or a past day without a
@@ -75,16 +85,24 @@ fun dayMark(
     date: LocalDate,
     days: Map<LocalDate, Outcome>,
     today: LocalDate,
-    frozen: Set<LocalDate> = emptySet()
+    frozen: Set<LocalDate> = emptySet(),
+    off: (LocalDate) -> Boolean = { false }
 ): DayMark {
     val first = days.keys.minOrNull() ?: return DayMark.NONE
     if (date < first || date > today) return DayMark.NONE
     if (date in frozen) return DayMark.FROZEN
     return when (days[date]) {
         Outcome.COMPLETED -> DayMark.DONE
+
         Outcome.SYSTEM -> DayMark.NONE
+
         Outcome.QUIT -> DayMark.MISSED
-        null -> if (date == today) DayMark.NONE else DayMark.MISSED
+
+        null -> when {
+            off(date) -> DayMark.OFF
+            date == today -> DayMark.NONE
+            else -> DayMark.MISSED
+        }
     }
 }
 
@@ -95,9 +113,11 @@ fun monthStats(
     month: YearMonth,
     days: Map<LocalDate, Outcome>,
     today: LocalDate,
-    frozen: Set<LocalDate> = emptySet()
+    frozen: Set<LocalDate> = emptySet(),
+    off: (LocalDate) -> Boolean = { false }
 ): MonthStats {
-    val marks = (1..month.lengthOfMonth()).map { dayMark(month.atDay(it), days, today, frozen) }
+    val marks =
+        (1..month.lengthOfMonth()).map { dayMark(month.atDay(it), days, today, frozen, off) }
     val done = marks.count { it == DayMark.DONE }
     return MonthStats(done, done + marks.count { it == DayMark.MISSED })
 }
@@ -153,12 +173,16 @@ fun freezesLeft(records: List<SessionRecord>, today: LocalDate): Int {
 /** Home screen (design 1a) numbers. [minutes] = planned minutes of completed mornings. */
 data class HomeStats(val streak: Int, val longest: Int, val mornings: Int, val minutes: Int)
 
-fun homeStats(records: List<SessionRecord>, today: LocalDate): HomeStats {
+fun homeStats(
+    records: List<SessionRecord>,
+    today: LocalDate,
+    off: (LocalDate) -> Boolean = { false }
+): HomeStats {
     val days = records.outcomeMap()
     val done = records.filter { it.outcome == Outcome.COMPLETED }
     return HomeStats(
-        currentStreak(days, today),
-        longestStreak(days),
+        currentStreak(days, today, off),
+        longestStreak(days, off),
         done.size,
         done.sumOf {
             it.plannedMinutes

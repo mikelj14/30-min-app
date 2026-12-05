@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -66,6 +67,8 @@ class MainActivity : ComponentActivity() {
     private var canSeeUsage by mutableStateOf(false)
     private var schedule by mutableStateOf(SessionStore.DEFAULT_SCHEDULE)
     private var nightOn by mutableStateOf(false)
+    private var nightDays by mutableStateOf(ALL_DAYS)
+    private var plan by mutableStateOf(emptyList<PlanRevision>())
     private var appTheme by mutableIntStateOf(UiModeManager.MODE_NIGHT_AUTO)
     private var sunPlace by mutableStateOf<Pair<Double, Double>?>(null)
     private var bedtime by mutableStateOf(SessionStore.DEFAULT_BEDTIME)
@@ -150,15 +153,21 @@ class MainActivity : ComponentActivity() {
                                 tab == Tab.HISTORY -> HistoryScreen(
                                     rows.outcomeMap(),
                                     rows.frozenDays(),
-                                    LocalDate.now()
+                                    LocalDate.now(),
+                                    ::dayOff
                                 )
 
                                 else -> SettingsScreen(
                                     schedule,
                                     ::saveSchedule,
+                                    planOn(LocalDate.MAX, plan),
+                                    planToday(),
+                                    ::savePlan,
                                     nightOn,
                                     bedtime,
                                     ::saveNight,
+                                    nightDays,
+                                    ::saveNightDays,
                                     appTheme,
                                     ::saveTheme,
                                     sunPlace?.let { (lat, lon) ->
@@ -183,6 +192,8 @@ class MainActivity : ComponentActivity() {
         val store = SessionStore(this)
         schedule = store.schedule
         nightOn = store.nightOn
+        nightDays = store.nightDays
+        plan = store.plan
         appTheme = store.theme
         sunPlace = zoneCity(this)
         // ponytail: checked on open only; an app left open over sunset switches on next open.
@@ -301,21 +312,29 @@ class MainActivity : ComponentActivity() {
             val now = LocalDateTime.now()
             val date = now.toLocalDate()
             val start = store.startFor(date)
+            val off = !morningDue(date, plan, store.picked(date))
             TodayState(
                 start,
-                waiting = store.lastStart != date && !setupDaySkip(now, store.setupAt, start),
+                waiting = store.lastStart != date && !off &&
+                    !setupDaySkip(now, store.setupAt, start),
                 canPick = canPickToday(date, store.lastStart, store.quitDay, store.blockRunning()),
-                exited = store.quitDay == date
+                exited = store.quitDay == date,
+                off = off,
+                next = (1L..7L).map(date::plusDays).firstOrNull { morningActive(it, plan) }
             )
         }
+        val now = LocalDateTime.now()
         HomeScreen(
             rows,
-            LocalDateTime.now(),
+            now,
             schedule,
             today,
             openHistory,
             ::pickToday,
-            bedtime.takeIf { nightOn }
+            bedtime.takeIf {
+                nightOn && tonightEvening(now, bedtime, schedule.start).dayOfWeek in nightDays
+            },
+            ::dayOff
         ) {
             if (alarmWasLost) LostAlarmCard { showSetup = true }
             // Test tools, not mornings: debug builds only (BuildConfig.DEBUG is a
@@ -357,13 +376,39 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Night block on/off and bedtime: saved at once, bedtime alarm moved or cancelled. */
-    private fun saveNight(on: Boolean, at: LocalTime) {
-        val store = SessionStore(this)
-        store.nightOn = on
-        store.bedtime = at
+    private fun saveNight(on: Boolean, at: LocalTime): Boolean {
+        if (!SessionStore(this).saveNight(on, at)) return false
         nightOn = on
         bedtime = at
         Alarms.scheduleDaily(this)
+        return true
+    }
+
+    private fun saveNightDays(days: Set<DayOfWeek>): Boolean {
+        if (!SessionStore(this).saveNightDays(days)) return false
+        nightDays = days
+        return true
+    }
+
+    /** Morning switch and days. No alarm change: the daily alarm checks the plan when it fires. */
+    private fun savePlan(on: Boolean, days: Set<DayOfWeek>): String? {
+        val store = SessionStore(this)
+        if (!store.revisePlan(on, days)) return "Couldn't save. Try again."
+        plan = store.plan
+        return null
+    }
+
+    /** No morning block planned on [day], by the plan in force then. */
+    private fun dayOff(day: LocalDate) = !morningActive(day, plan)
+
+    /**
+     * Newest plan starts tomorrow: does today (as planned until then) have a
+     * block? Null when nothing is waiting for tomorrow.
+     */
+    private fun planToday(): Boolean? {
+        val today = LocalDate.now()
+        if ((plan.lastOrNull()?.from ?: return null) <= today) return null
+        return morningDue(today, plan, SessionStore(this).picked(today))
     }
 
     /**

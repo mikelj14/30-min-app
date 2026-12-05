@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -39,12 +41,18 @@ import java.time.format.TextStyle
 /**
  * Design 1d: one month of mornings, Monday first, plus that month's totals.
  * [frozen]: days the weekly freeze covered (see [frozenDays]).
+ * [off]: no morning block planned that day ([morningActive]).
  */
 @Composable
-fun HistoryScreen(days: Map<LocalDate, Outcome>, frozen: Set<LocalDate>, today: LocalDate) {
+fun HistoryScreen(
+    days: Map<LocalDate, Outcome>,
+    frozen: Set<LocalDate>,
+    today: LocalDate,
+    off: (LocalDate) -> Boolean
+) {
     val current = YearMonth.from(today)
     var month by rememberSaveable { mutableStateOf(current) }
-    val stats = monthStats(month, days, today, frozen)
+    val stats = monthStats(month, days, today, frozen, off)
 
     Column(
         Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
@@ -74,7 +82,7 @@ fun HistoryScreen(days: Map<LocalDate, Outcome>, frozen: Set<LocalDate>, today: 
             }
         }
 
-        Calendar(month, days, frozen, today)
+        Calendar(month, days, frozen, today, off)
         Legend()
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,7 +103,8 @@ private fun Calendar(
     month: YearMonth,
     days: Map<LocalDate, Outcome>,
     frozen: Set<LocalDate>,
-    today: LocalDate
+    today: LocalDate,
+    off: (LocalDate) -> Boolean
 ) {
     val c = MaterialTheme.colorScheme
     val blanks = month.atDay(1).dayOfWeek.value - 1 // Monday = 1
@@ -117,7 +126,7 @@ private fun Calendar(
                 (0 until 7).forEach { i ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         week.getOrNull(i)?.let {
-                            DayCell(it, dayMark(it, days, today, frozen), it == today)
+                            DayCell(it, dayMark(it, days, today, frozen, off), it == today)
                         }
                     }
                 }
@@ -128,7 +137,8 @@ private fun Calendar(
 
 /**
  * 44 dp circle: done = filled (Morning green, Night coral), missed = dashed ring,
- * frozen = frost ring with a snowflake badge, today = accent ring.
+ * frozen = frost ring with a snowflake badge, off = small dot under the date,
+ * today = accent ring.
  */
 @Composable
 private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
@@ -166,6 +176,12 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
                     style = Stroke(1.5.dp.toPx())
                 )
 
+                DayMark.OFF -> drawCircle(
+                    c.outlineVariant,
+                    2.5.dp.toPx(),
+                    Offset(center.x, size.height - 7.dp.toPx())
+                )
+
                 DayMark.NONE -> Unit
             }
             if (isToday) {
@@ -196,9 +212,10 @@ private fun DayCell(date: LocalDate, mark: DayMark, isToday: Boolean) {
 @Composable
 private fun Legend() {
     val c = MaterialTheme.colorScheme
-    Row(
+    // Wraps to a second line: five items do not fit one row on a phone.
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         LegendItem("Completed") { Dot { drawCircle(c.tertiaryContainer) } }
         LegendItem("Missed") {
@@ -219,6 +236,9 @@ private fun Legend() {
                 modifier = Modifier.size(14.dp),
                 tint = Frost
             )
+        }
+        LegendItem("Day off") {
+            Dot { drawCircle(c.outlineVariant, 2.5.dp.toPx()) }
         }
         LegendItem("Today") { Dot { drawCircle(c.primary, style = Stroke(2.dp.toPx())) } }
     }

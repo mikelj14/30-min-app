@@ -78,6 +78,11 @@ object Alarms {
     fun notifyNightSoon(context: Context) {
         val store = SessionStore(context)
         if (!store.nightOn) return
+        // The night starting at bedtime, a few minutes from now: is its evening on?
+        val bed = store.bedtime
+        val wake = store.schedule.start
+        val night = nightOf(LocalDateTime.now().plusMinutes(NIGHT_WARN_MINUTES), bed, wake)
+        if (night == null || nightEvening(night, bed, wake).dayOfWeek !in store.nightDays) return
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return
         // A channel's sound is fixed once created: the chime got a new channel id.
@@ -106,13 +111,13 @@ object Alarms {
             )
         // Same 24-hour choice as the Settings screen, not the locale's default.
         val pattern = if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a"
-        val bed = store.bedtime.format(DateTimeFormatter.ofPattern(pattern))
+        val time = bed.format(DateTimeFormatter.ofPattern(pattern))
         nm.notify(
             NIGHT_NOTIFICATION_ID,
             Notification.Builder(context, NIGHT_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-                .setContentTitle("Night block at $bed")
-                .setContentText("After $bed, your first unlock locks the phone for 1 hour.")
+                .setContentTitle("Night block at $time")
+                .setContentText("After $time, your first unlock locks the phone for 1 hour.")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setTimeoutAfter(NIGHT_WARN_MINUTES * 60_000)
@@ -136,7 +141,8 @@ object Alarms {
         val store = SessionStore(context)
         if (!store.nightOn) return
         val bed = store.bedtime
-        if (!nightArmed(LocalDateTime.now(), bed, store.schedule.start, store.lastNight)) {
+        val wake = store.schedule.start
+        if (!nightArmed(LocalDateTime.now(), bed, wake, store.lastNight, store.nightDays)) {
             Log.i(TAG, "$why: night ignored")
             return
         }
@@ -219,6 +225,12 @@ object Alarms {
             )
         if (p != Phase.ARMED) {
             Log.i(TAG, "$why: ignored, phase=$p")
+            return
+        }
+        // Day off or morning block off (plan in force today), unless a time was picked.
+        val today = now.toLocalDate()
+        if (!byUser && !morningDue(today, store.plan, store.picked(today))) {
+            Log.i(TAG, "$why: ignored, day off")
             return
         }
         Log.i(TAG, "$why: arming")

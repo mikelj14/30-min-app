@@ -1,11 +1,15 @@
 package dev.thirtymin.app
 
+import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.edit
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -64,13 +68,15 @@ class SessionStore(context: Context) {
         if (lastStart == today) remove(KEY_LAST_START)
     }
 
+    /** Did the user pick a start time for [day] on the Today screen? */
+    fun picked(day: LocalDate): Boolean = prefs.getLong(KEY_PICK_DAY, -1) == day.toEpochDay()
+
     /** Start time for [day]: the picked one if picked for that day, else the daily one. */
-    fun startFor(day: LocalDate): LocalTime =
-        if (prefs.getLong(KEY_PICK_DAY, -1) == day.toEpochDay()) {
-            LocalTime.ofSecondOfDay(prefs.getInt(KEY_PICK_START, 0).toLong())
-        } else {
-            schedule.start
-        }
+    fun startFor(day: LocalDate): LocalTime = if (picked(day)) {
+        LocalTime.ofSecondOfDay(prefs.getInt(KEY_PICK_START, 0).toLong())
+    } else {
+        schedule.start
+    }
 
     /** The schedule that applies on [day]. */
     fun scheduleFor(day: LocalDate): Schedule = schedule.copy(start = startFor(day))
@@ -132,14 +138,26 @@ class SessionStore(context: Context) {
         set(v) = prefs.edit(commit = true) { putInt(KEY_THEME, v) }
 
     /** Night block switch (Settings). Off by default: existing users see no change. */
-    var nightOn: Boolean
-        get() = prefs.getBoolean(KEY_NIGHT_ON, false)
-        set(v) = prefs.edit(commit = true) { putBoolean(KEY_NIGHT_ON, v) }
+    val nightOn: Boolean get() = prefs.getBoolean(KEY_NIGHT_ON, false)
 
-    var bedtime: LocalTime
+    val bedtime: LocalTime
         get() = runCatching { LocalTime.ofSecondOfDay(prefs.getInt(KEY_BEDTIME, -1).toLong()) }
             .getOrDefault(DEFAULT_BEDTIME)
-        set(v) = prefs.edit(commit = true) { putInt(KEY_BEDTIME, v.toSecondOfDay()) }
+
+    /** Night switch and bedtime in one write. False if not written. */
+    fun saveNight(on: Boolean, at: LocalTime): Boolean = write {
+        putBoolean(KEY_NIGHT_ON, on)
+        putInt(KEY_BEDTIME, at.toSecondOfDay())
+    }
+
+    /**
+     * Synchronous write that reports failure (disk full, I/O error), so the
+     * Settings screen never says "Saved" for a value that is not on disk.
+     * KTX edit(commit = true) drops commit()'s result, hence the plain editor.
+     */
+    @SuppressLint("UseKtx")
+    private fun write(changes: SharedPreferences.Editor.() -> Unit): Boolean =
+        prefs.edit().apply(changes).commit()
 
     /** Night ([nightOf]) the last night block started in, or null. */
     val lastNight: LocalDate?
@@ -149,6 +167,37 @@ class SessionStore(context: Context) {
     fun startNight(night: LocalDate) = prefs.edit(commit = true) {
         putLong(KEY_LAST_NIGHT, night.toEpochDay())
     }
+
+    /**
+     * Morning plan revisions, oldest first ([PlanRevision]). Empty, or
+     * unreadable (logged): every day on, so a bad file can only show a miss,
+     * never hide one.
+     */
+    val plan: List<PlanRevision>
+        get() = runCatching { parsePlan(prefs.getString(KEY_PLAN, "").orEmpty()) }.getOrElse {
+            Log.w("SessionStore", "morning plan unreadable, using every day", it)
+            emptyList()
+        }
+
+    /**
+     * New morning plan, from today if no block ran today and today's start
+     * is still ahead, else from tomorrow ([revise]). False if not written.
+     */
+    fun revisePlan(on: Boolean, days: Set<DayOfWeek>): Boolean {
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate()
+        val editable = todayEditable(now, startFor(today), lastStart == today)
+        val log = revise(plan, today, editable, on, days)
+        return write { putString(KEY_PLAN, formatPlan(log)) }
+    }
+
+    /** Evenings the night block runs on ([nightEvening]). Every day until changed. */
+    val nightDays: Set<DayOfWeek>
+        get() = daysOf(prefs.getInt(KEY_NIGHT_DAYS, ALL_DAYS.toMask()))
+
+    /** False if not written. */
+    fun saveNightDays(days: Set<DayOfWeek>): Boolean =
+        write { putInt(KEY_NIGHT_DAYS, days.toMask()) }
 
     /** The how-it-works pages were seen (finished or skipped) once. */
     var tutorialSeen: Boolean
@@ -167,6 +216,8 @@ class SessionStore(context: Context) {
     companion object {
         val DEFAULT_SCHEDULE = Schedule(LocalTime.of(6, 0), 30)
         val DEFAULT_BEDTIME: LocalTime = LocalTime.of(23, 0)
+        private const val KEY_PLAN = "morning_plan"
+        private const val KEY_NIGHT_DAYS = "night_days"
         private const val KEY_NIGHT_ON = "night_on"
         private const val KEY_THEME = "theme"
         private const val KEY_BEDTIME = "bedtime_sec"
