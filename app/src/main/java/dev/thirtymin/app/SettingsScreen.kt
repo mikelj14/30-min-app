@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -50,12 +51,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -71,9 +76,14 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     saved: Schedule,
     onSave: (LocalTime, Int) -> String?,
+    plan: PlanRevision,
+    planToday: Boolean?,
+    onPlan: (Boolean, Set<DayOfWeek>) -> String?,
     nightOn: Boolean,
     bedtime: LocalTime,
-    onNight: (Boolean, LocalTime) -> Unit,
+    onNight: (Boolean, LocalTime) -> Boolean,
+    nightDays: Set<DayOfWeek>,
+    onNightDays: (Set<DayOfWeek>) -> Boolean,
     theme: Int,
     onTheme: (Int) -> Unit,
     sun: Pair<LocalTime, LocalTime>?,
@@ -91,17 +101,43 @@ fun SettingsScreen(
     var error by remember { mutableStateOf(false) }
     val is24h = DateFormat.is24HourFormat(LocalContext.current)
     val timeFormat = DateTimeFormatter.ofPattern(if (is24h) "H:mm" else "h:mm a")
-    val save = {
-        val problem = onSave(start, minutes.roundToInt())
+    val report = { problem: String?, ok: String ->
         error = problem != null
-        message = problem ?: "Saved. To change only today, use the Today screen."
+        message = problem ?: ok
     }
+    val save = {
+        report(
+            onSave(start, minutes.roundToInt()),
+            "Saved. To change only today, use the Today screen."
+        )
+    }
+    val saveNight = { on: Boolean, at: LocalTime ->
+        report(if (onNight(on, at)) null else NOT_SAVED, "Saved.")
+    }
+    val savePlan = { on: Boolean, days: Set<DayOfWeek> -> report(onPlan(on, days), "Saved.") }
 
     Column(
         Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
+
+        Section("Morning block") {
+            SwitchCard("Block after waking", plan.on) { savePlan(it, plan.days) }
+            if (plan.on) {
+                DayPicker(plan.days) { savePlan(true, it) }
+                Hint(daysSummary(plan.days, "Morning block"))
+            } else {
+                Hint("Off: no morning block. Your streak waits until you turn it back on.")
+            }
+            // A change after today's start (or after today's block) waits for tomorrow.
+            planToday?.let { blocks ->
+                Hint(
+                    "Starts tomorrow. Today: " +
+                        if (blocks) "block from ${start.format(timeFormat)}." else "day off."
+                )
+            }
+        }
 
         Section("Wake time") {
             TimeTile("From", start.format(timeFormat), Modifier.fillMaxWidth()) {
@@ -113,69 +149,63 @@ fun SettingsScreen(
             )
         }
 
-        Section("Block length") {
-            Card {
-                Column(
-                    Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)
-                ) {
-                    val m = minutes.roundToInt()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            formatMinutes(m),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.headlineLarge
-                        )
-                        Text(
-                            "Unlock ${start.format(timeFormat)} → free " +
-                                start.plusMinutes(m.toLong()).format(timeFormat),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Slider(
-                        value = minutes,
-                        onValueChange = { minutes = it },
-                        onValueChangeFinished = save,
-                        valueRange = BLOCK_MINUTES.first.toFloat()..BLOCK_MINUTES.last.toFloat(),
-                        // 5-minute stops: 5, 10, ... 120 (steps = stops between the ends).
-                        steps = (BLOCK_MINUTES.last - BLOCK_MINUTES.first) / 5 - 1,
-                        thumb = { Thumb() },
-                        track = {
-                            Track(
-                                (minutes - BLOCK_MINUTES.first) /
-                                    (BLOCK_MINUTES.last - BLOCK_MINUTES.first)
+        if (plan.on) {
+            Section("Block length") {
+                Card {
+                    Column(
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)
+                    ) {
+                        val m = minutes.roundToInt()
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                formatMinutes(m),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.headlineLarge
+                            )
+                            Text(
+                                "Unlock ${start.format(timeFormat)} → free " +
+                                    start.plusMinutes(m.toLong()).format(timeFormat),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    )
-                    Row(Modifier.fillMaxWidth()) {
-                        SmallLabel("${BLOCK_MINUTES.first} min", Modifier.weight(1f))
-                        SmallLabel("${BLOCK_MINUTES.last} min")
+                        Slider(
+                            value = minutes,
+                            onValueChange = { minutes = it },
+                            onValueChangeFinished = save,
+                            valueRange = MINUTES_RANGE,
+                            // 5-minute stops: 5, 10, ... 120 (steps = stops between the ends).
+                            steps = (BLOCK_MINUTES.last - BLOCK_MINUTES.first) / 5 - 1,
+                            thumb = { Thumb() },
+                            track = {
+                                Track(
+                                    (minutes - BLOCK_MINUTES.first) /
+                                        (BLOCK_MINUTES.last - BLOCK_MINUTES.first)
+                                )
+                            }
+                        )
+                        Row(Modifier.fillMaxWidth()) {
+                            SmallLabel("${BLOCK_MINUTES.first} min", Modifier.weight(1f))
+                            SmallLabel("${BLOCK_MINUTES.last} min")
+                        }
                     }
                 }
             }
         }
 
         Section("Night block") {
-            Card {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(nightOn, role = Role.Switch) { onNight(it, bedtime) }
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Block 1 hour at bedtime",
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Switch(nightOn, onCheckedChange = null)
-                }
-            }
+            SwitchCard("Block 1 hour at bedtime", nightOn) { saveNight(it, bedtime) }
             if (nightOn) {
                 TimeTile("Bedtime", bedtime.format(timeFormat), Modifier.fillMaxWidth()) {
                     pickingBedtime = true
                 }
+                DayPicker(nightDays) {
+                    report(if (onNightDays(it)) null else NOT_SAVED, "Saved.")
+                }
+                Hint(
+                    daysSummary(nightDays, "Night block") +
+                        ". Days refer to the evening you go to bed, even after midnight."
+                )
             }
             Hint(
                 "Your first unlock after bedtime blocks the phone for 1 hour. It ends sooner at " +
@@ -272,7 +302,7 @@ fun SettingsScreen(
             onDismiss = { pickingBedtime = false },
             onPick = {
                 pickingBedtime = false
-                onNight(true, it)
+                saveNight(true, it)
             }
         )
     }
@@ -289,6 +319,71 @@ fun SettingsScreen(
                 save()
             }
         )
+    }
+}
+
+private const val NOT_SAVED = "Couldn't save. Try again."
+private val MINUTES_RANGE = BLOCK_MINUTES.first.toFloat()..BLOCK_MINUTES.last.toFloat()
+
+/** "Every day", "N days a week", plus a hint when only one day is left. */
+private fun daysSummary(days: Set<DayOfWeek>, what: String): String = when (days.size) {
+    7 -> "$what every day"
+    1 -> "$what 1 day a week. To skip every day, turn the block off"
+    else -> "$what ${days.size} days a week"
+}
+
+/** Title + switch on one card; the whole row toggles. */
+@Composable
+private fun SwitchCard(title: String, on: Boolean, onChange: (Boolean) -> Unit) = Card {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(on, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Switch(on, onCheckedChange = null)
+    }
+}
+
+/**
+ * Mo..Su toggles, Monday first like the week strip and History. The last day
+ * left cannot be turned off: the block's switch does that.
+ */
+@Composable
+private fun DayPicker(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth()) {
+        DayOfWeek.entries.forEach { d ->
+            val on = d in days
+            val name = d.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .toggleable(on, enabled = !on || days.size > 1, role = Role.Checkbox) {
+                        onChange(if (it) days + d else days - d)
+                    }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    Modifier.size(40.dp),
+                    shape = CircleShape,
+                    color = if (on) c.primary else c.surfaceContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            name.take(2),
+                            Modifier.clearAndSetSemantics {},
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (on) c.onPrimary else c.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

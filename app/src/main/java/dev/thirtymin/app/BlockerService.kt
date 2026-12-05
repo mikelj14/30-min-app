@@ -219,7 +219,9 @@ class BlockerService : Service() {
                 // Live settings, not the ARM's copy: switched off or bedtime moved
                 // since arming must not block with the old values.
                 val on = store.nightOn
-                if (on && nightArmed(now, store.bedtime, store.schedule.start, store.lastNight)) {
+                val bed = store.bedtime
+                val wake = store.schedule.start
+                if (on && nightArmed(now, bed, wake, store.lastNight, store.nightDays)) {
                     Phase.ARMED
                 } else {
                     Phase.DONE
@@ -364,7 +366,8 @@ class BlockerService : Service() {
     private fun loadStreak(owner: OverlayOwner) = owner.lifecycleScope.launch {
         runCatching {
             val rows = HistoryDb.get(this@BlockerService).sessions().safeAll().first()
-            streak = currentStreak(rows.outcomeMap(), LocalDate.now())
+            val plan = SessionStore(this@BlockerService).plan
+            streak = currentStreak(rows.outcomeMap(), LocalDate.now()) { !morningActive(it, plan) }
             freezes = freezesLeft(rows, LocalDate.now())
         }
     }

@@ -158,4 +158,43 @@ class StreaksTest {
         val rows = listOf(rec(17, COMPLETED, quits = 1), rec(18, QUIT, 1))
         assertEquals(emptySet<LocalDate>(), rows.frozenDays())
     }
+
+    // Days off (v0.5). Same day helper: oldest first, ending today.
+    private fun offOn(vararg daysAgo: Long): (LocalDate) -> Boolean =
+        { it in daysAgo.map(today::minusDays) }
+
+    @Test fun offDayIsNeutral() =
+        assertEquals(2, currentStreak(days(COMPLETED, null, COMPLETED, null), today, offOn(2)))
+
+    @Test fun consecutiveOffDaysAreNeutral() = assertEquals(
+        2,
+        currentStreak(days(COMPLETED, null, null, null, COMPLETED, null), today, offOn(2, 3, 4))
+    )
+
+    @Test fun offDayNextToMissedStillBreaks() =
+        assertEquals(1, currentStreak(days(COMPLETED, null, null, COMPLETED), today, offOn(1)))
+
+    @Test fun offTodayDoesNotBreak() =
+        assertEquals(1, currentStreak(days(COMPLETED, null), today, offOn(0)))
+
+    @Test fun offDaysBeforeFirstRecordStop() =
+        assertEquals(1, currentStreak(days(COMPLETED), today) { true })
+
+    @Test fun longestSkipsOffDays() =
+        assertEquals(3, longestStreak(days(COMPLETED, null, COMPLETED, COMPLETED, null), offOn(3)))
+
+    @Test fun offDayMarks() {
+        val d = days(COMPLETED, null, QUIT, null)
+        val off = offOn(0, 1, 2)
+        assertEquals(DayMark.OFF, dayMark(today.minusDays(2), d, today, emptySet(), off))
+        assertEquals(DayMark.MISSED, dayMark(today.minusDays(1), d, today, emptySet(), off))
+        assertEquals(DayMark.OFF, dayMark(today, d, today, emptySet(), off))
+        assertEquals(DayMark.MISSED, dayMark(today.minusDays(3).plusDays(2), d, today))
+    }
+
+    @Test fun offDaysNotCountedInMonth() {
+        val d = days(COMPLETED, null, COMPLETED)
+        val off = offOn(1)
+        assertEquals(MonthStats(2, 2), monthStats(YearMonth.from(today), d, today, emptySet(), off))
+    }
 }

@@ -17,6 +17,9 @@ phone is yours again, and the app counts the morning toward your streak.
 
 - **You pick a wake time and the length.** For example: block 30 minutes, starting
   the first time I unlock from 07:00 on. Any length from 5 to 120 minutes.
+- **Your days.** Pick the days the morning block runs, say every day but Friday
+  and Saturday, or turn it off for a while. Days off never break your streak, and
+  changing your days later never rewrites past ones.
 - **Up early, or need a second try?** Pick a different start time for today on the
   Today screen. Pick a time that already passed and the block starts now.
 - **Calls still work.** Press and hold the phone button to open the dialer.
@@ -25,8 +28,9 @@ phone is yours again, and the app counts the morning toward your streak.
   second exit that week breaks it, so it's there for real emergencies.
 - **Night block (optional).** Turn it on in Settings and pick a bedtime. Your first
   unlock after bedtime blocks the phone for 1 hour, ending sooner at your next alarm
-  or before your wake time. A reminder comes 15 minutes before. Exiting a night
-  block is free: nights don't count toward your streak.
+  or before your wake time. A reminder comes 15 minutes before. Pick its days too
+  (by the evening you go to bed). Exiting a night block is free: nights don't count
+  toward your streak.
 - **Streaks and history.** A calendar of protected mornings, missed ones, and
   the time you got back.
 - **The sky is the clock.** During a block the sun rises as the minutes run out;
