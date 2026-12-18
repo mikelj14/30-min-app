@@ -159,11 +159,11 @@ fun SettingsScreen(
             }
         }
 
-        Section("Wake time") {
+        Section("Earliest wake-up") {
             TimeTile("From", start.format(timeFormat), Modifier.fillMaxWidth()) {
                 picking = true
             }
-            Hint("Starts at your first unlock after this time.")
+            Hint("Pick a time before you ever wake. Your first unlock after it starts the block.")
         }
 
         if (plan.on) {
@@ -320,7 +320,7 @@ fun SettingsScreen(
 
     if (picking) {
         TimeSheet(
-            title = "Wake time",
+            title = "Earliest wake-up",
             initial = start,
             is24h = is24h,
             onDismiss = { picking = false },
@@ -442,6 +442,7 @@ fun LengthCard(
 ) = Card {
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
         val m = minutes.roundToInt()
+        SmallLabel("Phone blocked for")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(
                 formatMinutes(m),
@@ -449,7 +450,7 @@ fun LengthCard(
                 style = MaterialTheme.typography.headlineLarge
             )
             Text(
-                "Unlock ${start.format(timeFormat)} → free " +
+                "e.g. unlock ${start.format(timeFormat)} → free " +
                     start.plusMinutes(m.toLong()).format(timeFormat),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

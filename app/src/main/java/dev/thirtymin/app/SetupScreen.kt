@@ -305,11 +305,13 @@ fun WakeStep(saved: Schedule, onSave: (LocalTime, Int) -> String?, onDone: () ->
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text("When does your morning start?", style = MaterialTheme.typography.headlineMedium)
-        TimeTile("Wake time", start.format(timeFormat), Modifier.fillMaxWidth()) { picking = true }
+        TimeTile("Earliest wake-up", start.format(timeFormat), Modifier.fillMaxWidth()) {
+            picking = true
+        }
         LengthCard(minutes, start, timeFormat, { minutes = it }, {})
         Text(
-            "Your first unlock after the wake time starts the block. You can change both " +
-                "later in Settings.",
+            "Pick a time before you ever wake. Your first unlock after it starts the " +
+                "block. You can change both later in Settings.",
             Modifier.padding(horizontal = 4.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -327,7 +329,7 @@ fun WakeStep(saved: Schedule, onSave: (LocalTime, Int) -> String?, onDone: () ->
     }
     if (picking) {
         TimeSheet(
-            title = "Wake time",
+            title = "Earliest wake-up",
             initial = start,
             is24h = is24h,
             onDismiss = { picking = false },

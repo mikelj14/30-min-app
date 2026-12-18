@@ -488,7 +488,8 @@ class BlockerService : Service() {
     /** Allowed app tapped: open it; the block stays away while an allowed app is in front. */
     private fun openApp(pkg: String) {
         val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return // uninstalled
-        startPass(launch, PassMode.APP, APP_LAUNCH_MS, allowed.map { it.pkg }.toSet())
+        val apps = allowed.map { it.pkg }.toSet() + helperPackages(this)
+        startPass(launch, PassMode.APP, APP_LAUNCH_MS, apps)
     }
 
     /**
