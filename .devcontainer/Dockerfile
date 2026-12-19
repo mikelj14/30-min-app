@@ -1,6 +1,6 @@
 # Reproducible build env: same JDK + Android SDK on laptop and CI.
 # Base pinned by digest (tag can be re-pushed; digest cannot).
-FROM eclipse-temurin:17-jdk-noble@sha256:1bedb04434bd275ef072355e9caec2a22be5240fbe82ad51a59323f2bbcab4a6
+FROM eclipse-temurin:17-jdk-noble@sha256:5f91a9572227f2c3a4bc660386ca2c07eb2d280eec1d5f395fa08f4d18c9712e
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git unzip \
