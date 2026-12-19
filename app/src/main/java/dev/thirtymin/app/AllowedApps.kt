@@ -3,6 +3,7 @@ package dev.thirtymin.app
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Process
 import android.telecom.TelecomManager
 import android.util.LruCache
@@ -94,6 +95,23 @@ fun allowableApps(context: Context): List<AppEntry> {
         .distinctBy { it.packageName }
         .map { AppEntry(it.packageName, it.applicationInfo.loadLabel(pm).toString()) }
         .sortedBy { it.label.lowercase() }
+}
+
+/**
+ * System screens an allowed app may open: share sheet, permission dialog,
+ * file picker. In front, they keep an app pass going; any app picked from
+ * the share sheet still brings the block back unless it is allowed too.
+ * "android" = "Open with" and the share sheet before Android 13.
+ */
+fun helperPackages(context: Context): Set<String> {
+    val pm = context.packageManager
+    return listOf(
+        Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain"), null),
+        Intent("android.content.pm.action.REQUEST_PERMISSIONS"),
+        Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+    ).mapNotNull {
+        pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    }.toSet() + "android"
 }
 
 // Decoded icons by "pkg@px": a row scrolled back into view draws at once instead of
