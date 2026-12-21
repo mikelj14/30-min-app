@@ -59,6 +59,8 @@ import java.time.format.TextStyle
  * @param onPickToday new start time for today's block.
  * @param bedtime tonight's night block, null when off (or tonight is not a night day).
  * @param off no morning block planned that day ([morningActive]).
+ * @param screen screen time, null while loading or without usage access.
+ * @param onUsageAccess opens usage access settings; null when already granted.
  */
 @Composable
 fun HomeScreen(
@@ -70,6 +72,8 @@ fun HomeScreen(
     onPickToday: (LocalTime) -> Unit,
     bedtime: LocalTime?,
     off: (LocalDate) -> Boolean,
+    screen: ScreenTime?,
+    onUsageAccess: (() -> Unit)?,
     top: @Composable () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
@@ -176,6 +180,24 @@ fun HomeScreen(
                     c.onSurface,
                     "Tonight ${bedtime.format(time)}",
                     "Night block, 1 hour"
+                )
+            }
+
+            when {
+                onUsageAccess != null -> InfoCard(
+                    R.drawable.ic_smartphone,
+                    c.primary,
+                    "See your screen time",
+                    "Allow usage access. It stays on your phone.",
+                    onUsageAccess,
+                    action = "Allow"
+                )
+
+                screen != null -> InfoCard(
+                    R.drawable.ic_smartphone,
+                    c.primary,
+                    "Screen time today: ${protectedTime(screen.today)}",
+                    offText(screen, time)
                 )
             }
 
@@ -398,7 +420,8 @@ private fun InfoCard(
     tint: androidx.compose.ui.graphics.Color,
     title: String,
     body: String,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    action: String = "Change"
 ) {
     val c = MaterialTheme.colorScheme
     Surface(
@@ -425,7 +448,7 @@ private fun InfoCard(
                 Text(body, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
             if (onClick != null) {
-                Text("Change", style = MaterialTheme.typography.labelLarge, color = c.primary)
+                Text(action, style = MaterialTheme.typography.labelLarge, color = c.primary)
             }
         }
     }
@@ -444,6 +467,13 @@ private fun StatTile(value: String, label: String, modifier: Modifier) {
 
 private fun clock(epochMs: Long, f: DateTimeFormatter): String =
     LocalTime.ofInstant(Instant.ofEpochMilli(epochMs), ZoneId.systemDefault()).format(f)
+
+/** Time off the phone since waking, or a hint before the first unlock. */
+fun offText(s: ScreenTime, time: DateTimeFormatter): String = if (s.woke == null || s.off == null) {
+    "Your time off the phone shows here after you wake up."
+} else {
+    "Off your phone: ${protectedTime(s.off)} since you woke at ${clock(s.woke, time)}."
+}
 
 /** 1935 -> "32 h 15 min", 45 -> "45 min". */
 fun protectedTime(minutes: Int): String = when {
