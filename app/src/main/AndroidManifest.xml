@@ -26,6 +26,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Home app: left out of screen time. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <!-- System screens an allowed app may open: share sheet, permission dialog, file picker. -->
         <intent>
             <action android:name="android.intent.action.CHOOSER" />

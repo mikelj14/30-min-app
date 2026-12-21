@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**30 Min** · Last updated: December 3, 2026
+**30 Min** · Last updated: December 19, 2026
 
 30 Min is an Android app that blocks your phone for a set time after you wake
 up. This policy explains what the app does with your data. Short version:
@@ -36,7 +36,7 @@ sunset. This happens on the phone; the time zone is not stored or sent.
 | Notifications | Shows a notice while a block runs, and the bedtime reminder |
 | Run at startup | Sets your alarms again after the phone restarts |
 | Vibration | A short buzz for each emergency-exit tap and when the phone button is dragged far enough |
-| Usage access (optional) | Brings the block back right after you leave the phone app or an allowed app during a block. Used only on the phone; nothing is recorded |
+| Usage access (optional) | Brings the block back right after you leave the phone app or an allowed app during a block, and shows your screen time on the Today screen. Read only on the phone; nothing is recorded |
 | See installed apps | Lists your apps so you can pick which ones are allowed during a block. The list stays on the phone |
 
 ## Children

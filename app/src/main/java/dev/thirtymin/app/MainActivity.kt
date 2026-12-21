@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +58,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     // Permission states: re-read on every resume, the user may come back from Settings.
@@ -356,6 +359,10 @@ class MainActivity : ComponentActivity() {
                 next = (1L..7L).map(date::plusDays).firstOrNull { morningActive(it, plan) }
             )
         }
+        val screen by produceState<ScreenTime?>(null, refresh, rows, canSeeUsage) {
+            value =
+                withContext(Dispatchers.IO) { screenTime(this@MainActivity, rows, schedule.start) }
+        }
         val now = LocalDateTime.now()
         HomeScreen(
             rows,
@@ -367,7 +374,9 @@ class MainActivity : ComponentActivity() {
             bedtime.takeIf {
                 nightOn && tonightEvening(now, bedtime, schedule.start).dayOfWeek in nightDays
             },
-            ::dayOff
+            ::dayOff,
+            screen,
+            { openAppSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }.takeUnless { canSeeUsage }
         ) {
             if (alarmWasLost) LostAlarmCard { showSetup = true }
             // Test tools, not mornings: debug builds only (BuildConfig.DEBUG is a
