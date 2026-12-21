@@ -335,6 +335,13 @@ class AlarmReceiver : BroadcastReceiver() {
         // Re-arm the next daily alarm first, so a failure below cannot skip
         // future days. Re-checks the exact alarm permission each time.
         if (action != Alarms.ACTION_DEBUG) Alarms.scheduleDaily(context)
+        // Clock set by hand: move the alarms only. Arming now judges "today" by the
+        // new clock, so setting it back a day re-ran that day's morning block and an
+        // exit there used the week's freeze. A block already armed keeps waiting.
+        if (action == Intent.ACTION_TIME_CHANGED) {
+            Log.i("Alarms", "$action: alarms moved, nothing armed")
+            return
+        }
         // Night alarm, or a reboot/update in the night: arm the night block.
         // ponytail: a reschedule event can arm morning and night at once (23:00-midnight,
         // morning never used); the later ARM, the night, wins.
@@ -358,7 +365,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 Intent.ACTION_BOOT_COMPLETED, // alarms are wiped by reboot
                 Intent.ACTION_MY_PACKAGE_REPLACED, // app updated
                 Intent.ACTION_TIMEZONE_CHANGED, // RTC alarm is an absolute instant: 06:00 moved
-                Intent.ACTION_TIME_CHANGED, // "android.intent.action.TIME_SET": clock set by hand
+                Intent.ACTION_TIME_CHANGED, // TIME_SET, clock set by hand: alarms only
                 AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED // granted
             )
     }
